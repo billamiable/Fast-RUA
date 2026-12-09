@@ -4,6 +4,8 @@
 # and its actor's on the GPU (MODEL_ROLLOUT_ARGS, MODEL_TRAINING_ARGS), a plain vLLM server's (MODEL_SERVER_ARGS), the
 # modules verl imports for it (MODEL_MODULES), the sizes its own arithmetic needs (GPUS_PER_NODE, TP and
 # SESSIONS_PER_REPLICA; a TP or SESSIONS_PER_REPLICA the recipe set wins) and model_image_tokens.
+#
+# Hardware presets live in rl/configs/hardware/{b200,h100,gb300}.yaml (override via HARDWARE_CONFIG=/path/to/hw.yaml).
 
 # the base model on the Hugging Face Hub and its revision, which scripts/download_model.sh downloads
 MODEL_REPO=Qwen/Qwen3.8-27B
@@ -22,82 +24,79 @@ model_image_tokens() {
   echo $((columns * rows))
 }
 
-# 4 x GB300 per machine: two TP2 replicas per rollout machine on vLLM's own prefix cache, the actor as FSDP 4 x Ulysses
-# SP 4 with FlashAttention-4. One FSDP shard group per machine keeps FSDP and Ulysses traffic on its NVLink, the
-# machines all-reduce over InfiniBand.
-configure_gb300() {
-  GPUS_PER_NODE=4
-  TP=${TP:-2}
-  # vLLM's TRT-LLM attention kernels
+_MODEL_ROOT=${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)}
+_pick_model_yaml_python() {
+  local cand
+  for cand in "${YAML_PYTHON:-}" "${VERL_ENV:-}/bin/python" "${WORK_DIR:-}/envs/verl/bin/python" "${RUA_HARNESS_PYTHON:-}" python3; do
+    [[ -n "$cand" ]] || continue
+    if [[ "$cand" == "python3" ]]; then
+      command -v python3 >/dev/null 2>&1 && { echo python3; return 0; }
+    elif [[ -x "$cand" ]]; then
+      echo "$cand"
+      return 0
+    fi
+  done
+  echo python3
+}
+_YAML_PY=$(_pick_model_yaml_python)
+HARDWARE_CONFIG=${HARDWARE_CONFIG:-$_MODEL_ROOT/rl/configs/hardware/${GPU}.yaml}
+if [[ ! -f "$HARDWARE_CONFIG" ]]; then
+  echo "unknown GPU $GPU (expected preset at $HARDWARE_CONFIG; supported: gb300 | b200 | h100)" >&2
+  exit 1
+fi
+
+_hw_cfg() { "$_YAML_PY" "$_MODEL_ROOT/scripts/_read_yaml.py" "$HARDWARE_CONFIG" "$1" "${2:-}"; }
+_py_bool() { [[ "$1" == "true" || "$1" == "True" ]] && echo "True" || echo "False"; }
+
+GPUS_PER_NODE=$(_hw_cfg gpus_per_node)
+TP=${TP:-$(_hw_cfg tensor_model_parallel_size)}
+SP=$(_hw_cfg ulysses_sequence_parallel_size)
+FSDP_SIZE=$(_hw_cfg fsdp_size)
+ATTN_IMPL=$(_hw_cfg attn_implementation)
+RETAIN_ATTN=$(_hw_cfg gradient_checkpointing_retain_attention true)
+_TOK_PER_GPU_RAW=$(_hw_cfg ppo_max_token_len_per_gpu auto)
+if [[ "$_TOK_PER_GPU_RAW" == "auto" ]]; then
+  TOK_PER_GPU=$(((${MAX_MODEL_LEN:-139264} + SP - 1) / SP))
+else
+  TOK_PER_GPU=$_TOK_PER_GPU_RAW
+fi
+
+if [[ "$(_hw_cfg use_trtllm_attention false)" == "true" ]]; then
   TRTLLM_ARGS=("+actor_rollout_ref.rollout.engine_kwargs.vllm.attention_config={use_trtllm_attention: true}")
-  # the replicas use vLLM's own prefix cache only, no LMCache sidecar
-  LMCACHE_ARGS=("+actor_rollout_ref.rollout.custom.lmcache={enable: false}")
-  SP=4
-  FSDP_SIZE=4
-  ATTN_IMPL=flash_attention_4
-  RETAIN_ATTN=true
-  # dynamic micro-batch cap per GPU: x SP 4 = 278k tokens
-  TOK_PER_GPU=69632
-  ACTIVATION_OFFLOAD_ARGS=()
-  # TransferQueue's storage units hold every stored trajectory in host memory: on the rollout machines, as the trainer
-  # machines need theirs for their ranks' copies of the batch
-  TQ_NODE_RESOURCE=rollout
-}
-
-# 8 x H100 80GB per machine: two TP4 replicas per rollout machine with the Qwen3.5 kernels for Hopper and an LMCache
-# sidecar each, the actor as FSDP 8 x Ulysses SP 8 per trainer machine (one shard group per machine, as on GB300).
-configure_h100() {
-  GPUS_PER_NODE=8
-  TP=${TP:-4}
+else
   TRTLLM_ARGS=()
-  # LMCache sidecars (a 700 GB tier each: the sizing for 2 TB host RAM), whose host tier keeps the sessions' prefixes
-  # that a TP4 replica's KV cache, half of a GB300 TP2 replica's, cannot hold
+fi
+
+if [[ "$(_hw_cfg lmcache.enable false)" == "true" ]]; then
+  _LMCACHE_L1=$(_hw_cfg lmcache.l1_size_gb 700)
+  _LMCACHE_CHUNK=$(_hw_cfg lmcache.chunk_size 784)
   LMCACHE_ARGS=(
-    "+actor_rollout_ref.rollout.custom.lmcache={enable: true, log_dir: $RUN/lmcache, l1_size_gb: 700}"
-    # the chunk in tokens: 3 x 256 image tokens of this model's 512-px frames + text
-    +actor_rollout_ref.rollout.custom.lmcache.chunk_size=784
+    "+actor_rollout_ref.rollout.custom.lmcache={enable: true, log_dir: ${RUN:-}/lmcache, l1_size_gb: ${_LMCACHE_L1}}"
+    "+actor_rollout_ref.rollout.custom.lmcache.chunk_size=${_LMCACHE_CHUNK}"
   )
-  SP=8
-  FSDP_SIZE=8
-  # FA3 for the language model and FA2 for the vision tower: the FA3 build has head dim 256 only, the tower's is 72
-  ATTN_IMPL='{text_config: flash_attention_3, vision_config: flash_attention_2}'
-  # no attention retention: the kernels' recompute runs its own attention
-  RETAIN_ATTN=false
-  # one maximum-length trajectory per SP group. It fits the 80 GB with the checkpointed layers' inputs in pinned host
-  # memory (activation offload)
-  TOK_PER_GPU=$(((MAX_MODEL_LEN + SP - 1) / SP))
+else
+  LMCACHE_ARGS=("+actor_rollout_ref.rollout.custom.lmcache={enable: false}")
+fi
+
+if [[ "$(_hw_cfg enable_activation_offload false)" == "true" ]]; then
   ACTIVATION_OFFLOAD_ARGS=(actor_rollout_ref.model.enable_activation_offload=True)
-  # TransferQueue's storage units on the trainer machines: a rollout machine's host memory goes to its two LMCache
-  # tiers
-  TQ_NODE_RESOURCE=trainer
-}
+else
+  ACTIVATION_OFFLOAD_ARGS=()
+fi
 
-# B200: eight GPUs per node, TP2 sampling and one FSDP/SP8 group per trainer node.
-# Start with one maximum-length sequence per SP group; increase only after measuring peaks.
-configure_b200() {
-  configure_gb300
-  GPUS_PER_NODE=8
-  SP=8
-  FSDP_SIZE=8
-  TOK_PER_GPU=$(((MAX_MODEL_LEN + SP - 1) / SP))
-}
-
-case "$GPU" in
-  gb300) configure_gb300 ;;
-  b200) configure_b200 ;;
-  h100) configure_h100 ;;
-  *)
-    echo "unknown GPU $GPU (gb300 | b200 | h100)"
-    exit 1
-    ;;
-esac
+TQ_NODE_RESOURCE=$(_hw_cfg transfer_queue_node_resource rollout)
+_PARAM_OFFLOAD=$(_py_bool "$(_hw_cfg param_offload false)")
+_OPTIM_OFFLOAD=$(_py_bool "$(_hw_cfg optimizer_offload true)")
+_OPTIM_OFFLOAD_STEP=$(_py_bool "$(_hw_cfg optimizer_offload_step true)")
+_USE_LIGER=$(_hw_cfg use_liger true)
+_STANDALONE_GPU_MEM=$(_hw_cfg standalone_gpu_memory_utilization 0.85)
 
 MODEL_ARGS=(
   # the Qwen3.5 family's own config (src/fast_rua/models/qwen3_5/config.yaml): its training kernels and its rollout
   # kernels, with their GPU backends for Blackwell and Hopper, and what stays in fp32. The training kernels' GPU
   # backend or the rollout kernels off: actor.fsdp_config.use_gpu_backend=false or rollout.kernels=null
   +qwen3_5=config
-  actor_rollout_ref.model.path="$MODEL"
+  actor_rollout_ref.model.path="${MODEL:-}"
   actor_rollout_ref.model.trust_remote_code=True
   "+actor_rollout_ref.model.override_config.attn_implementation=$ATTN_IMPL"
   +data.apply_chat_template_kwargs.enable_thinking=true
@@ -110,13 +109,13 @@ MODEL_ROLLOUT_ARGS=(
   "${LMCACHE_ARGS[@]}"
   # what a replica's engine takes of its GPUs: the weight sync's receiver (its NCCL buffers, 2 x the bucket, and
   # its merge buffer for the largest tensor) and the LMCache sidecar's CUDA context must fit in the rest
-  actor_rollout_ref.rollout.standalone_gpu_memory_utilization=0.85
+  actor_rollout_ref.rollout.standalone_gpu_memory_utilization="$_STANDALONE_GPU_MEM"
 )
 
 MODEL_TRAINING_ARGS=(
   actor_rollout_ref.model.gradient_checkpointing_retain_attention="$RETAIN_ATTN"
   # Liger's SwiGLU in the actor's step; the norms are the family's own
-  actor_rollout_ref.model.use_liger=true
+  actor_rollout_ref.model.use_liger="$_USE_LIGER"
   "${ACTIVATION_OFFLOAD_ARGS[@]}"
   actor_rollout_ref.actor.fsdp_config.ulysses_sequence_parallel_size="$SP"
   actor_rollout_ref.actor.fsdp_config.fsdp_size="$FSDP_SIZE"
@@ -125,9 +124,9 @@ MODEL_TRAINING_ARGS=(
   # the AdamW moments stay on the host and come onto the GPU for optimizer.step() only, the parameters stay on it.
   # GB300: resident they add to the update peak past the GPU's memory with the score-centering backward. H100: the
   # kernels' streamed AdamW under optimizer_offload_step
-  actor_rollout_ref.actor.fsdp_config.param_offload=False
-  actor_rollout_ref.actor.fsdp_config.optimizer_offload=True
-  actor_rollout_ref.actor.fsdp_config.optimizer_offload_step=True
+  actor_rollout_ref.actor.fsdp_config.param_offload="$_PARAM_OFFLOAD"
+  actor_rollout_ref.actor.fsdp_config.optimizer_offload="$_OPTIM_OFFLOAD"
+  actor_rollout_ref.actor.fsdp_config.optimizer_offload_step="$_OPTIM_OFFLOAD_STEP"
   "+transfer_queue.backend.SimpleStorage.required_node_resource=$TQ_NODE_RESOURCE"
 )
 

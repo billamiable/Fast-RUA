@@ -22,13 +22,13 @@ Trains **Qwen3.8-27B** (and smaller **Qwen3.5-4B / Qwen3.5-9B** scaling backbone
 
 ## Supported Model Scales (4B / 9B / 27B)
 
-All three backbones share the same SFT dataset, 50:50 VQA co-training objective, `global_batch=64`, `epochs=2`, and `lr=1e-5`:
+All three backbones share the same SFT dataset, 50:50 VQA co-training objective, `global_batch=64`, `epochs=2`, and `lr=1e-5`. Hyperparameters are managed in YAML files under `sft/configs/` and can be customized via `CONFIG=/path/to/custom.yaml` or overridden per-run via environment variables / CLI flags:
 
-| Backbone | SFT Launch Script | Default Cluster / Batch Layout |
-| :--- | :--- | :--- |
-| **Qwen3.5-4B** | `bash sft/scripts/run_sft_qwen35.sh 4B` | 2×8 GPUs (`mb=4, ga=1, gbs=64`) |
-| **Qwen3.5-9B** | `bash sft/scripts/run_sft_qwen35.sh 9B` | 4×8 GPUs (`mb=2, ga=1, gbs=64`) |
-| **Qwen3.8-27B** | `bash sft/scripts/run_sft_qwen27b.sh` | 4×8 GPUs (`mb=1, ga=2, gbs=64`) |
+| Backbone | Default YAML Config | SFT Launch Script | Default Cluster / Batch Layout |
+| :--- | :--- | :--- | :--- |
+| **Qwen3.5-4B** | `sft/configs/qwen3_5_4b.yaml` | `bash sft/scripts/run_sft_qwen35.sh 4B` | 2×8 GPUs (`mb=4, ga=1, gbs=64`) |
+| **Qwen3.5-9B** | `sft/configs/qwen3_5_9b.yaml` | `bash sft/scripts/run_sft_qwen35.sh 9B` | 4×8 GPUs (`mb=2, ga=1, gbs=64`) |
+| **Qwen3.8-27B** | `sft/configs/qwen3_8_27b.yaml` | `bash sft/scripts/run_sft_qwen27b.sh` | 4×8 GPUs (`mb=1, ga=2, gbs=64`) |
 
 ### Launching Qwen3.5-4B / 9B SFT
 

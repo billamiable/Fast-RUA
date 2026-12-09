@@ -27,6 +27,7 @@ esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SFT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="$(cd "$SFT_DIR/.." && pwd)"
 
 : "${MODEL_PATH:?Set MODEL_PATH to local Qwen3.5-4B or Qwen3.5-9B weights}"
 : "${DATA_DIR:?Set DATA_DIR to action SFT dataset directory (containing train.jsonl, val.jsonl)}"
@@ -34,17 +35,41 @@ OUTPUT_DIR=${OUTPUT_DIR:-"$PWD/runs/fast-rua-qwen35-${SIZE}-sft"}
 REFERENCE_PROCESSOR=${REFERENCE_PROCESSOR:-"$MODEL_PATH"}
 TEACHER_DATA=${TEACHER_DATA:-}
 TRAIN_INDEX=${TRAIN_INDEX:-"$DATA_DIR/train.index.jsonl"}
-DEEPSPEED_CFG=${DEEPSPEED_CFG:-"$SFT_DIR/configs/zero2_qwen27b.json"}
 PYTHON_BIN=${PYTHON_BIN:-python3}
 
-NNODES=${NNODES:-$([[ "$SIZE" == "9B" ]] && echo 4 || echo 2)}
-NPROC_PER_NODE=${NPROC_PER_NODE:-8}
-MICRO_BATCH=${MICRO_BATCH:-$((8 / NNODES))}
-GLOBAL_BATCH=${GLOBAL_BATCH:-64}
-EPOCHS=${EPOCHS:-2}
-LR=${LR:-1e-5}
-MAX_LENGTH=${MAX_LENGTH:-139264}
-TEACHER_PERCENT=${TEACHER_PERCENT:-50}
+SIZE_LOWER=$(printf '%s' "$SIZE" | tr '[:upper:]' '[:lower:]')
+CONFIG=${CONFIG:-"$SFT_DIR/configs/qwen3_5_${SIZE_LOWER}.yaml"}
+[[ -f "$CONFIG" ]] || { echo "Missing SFT YAML config: $CONFIG" >&2; exit 1; }
+CONFIG_DIR=$(cd "$(dirname "$CONFIG")" && pwd -P)
+
+_cfg() { "$PYTHON_BIN" "$ROOT_DIR/scripts/_read_yaml.py" "$CONFIG" "$1" "${2:-}"; }
+
+_ds_default=$(_cfg deepspeed zero2_qwen27b.json)
+if [[ "$_ds_default" != /* ]]; then
+    _ds_default="$CONFIG_DIR/$_ds_default"
+fi
+DEEPSPEED_CFG=${DEEPSPEED_CFG:-"$_ds_default"}
+
+_user_nnodes=${NNODES:-}
+_user_mb=${MICRO_BATCH:-}
+_yaml_nnodes=$(_cfg nnodes "$([[ "$SIZE" == "9B" ]] && echo 4 || echo 2)")
+_yaml_mb=$(_cfg micro_batch "$((8 / _yaml_nnodes))")
+
+NNODES=${NNODES:-$_yaml_nnodes}
+NPROC_PER_NODE=${NPROC_PER_NODE:-$(_cfg nproc_per_node 8)}
+if [[ -n "$_user_mb" ]]; then
+    MICRO_BATCH=$_user_mb
+elif [[ -n "$_user_nnodes" && "$_user_nnodes" != "$_yaml_nnodes" && "$NNODES" -ge 2 && "$NNODES" -le 8 && $((8 % NNODES)) -eq 0 ]]; then
+    # Preserve historical NNODES scaling (2 -> mb=4, 4 -> mb=2, 8 -> mb=1) when caller overrides NNODES without MICRO_BATCH
+    MICRO_BATCH=$((8 / NNODES))
+else
+    MICRO_BATCH=$_yaml_mb
+fi
+GLOBAL_BATCH=${GLOBAL_BATCH:-$(_cfg global_batch_size 64)}
+EPOCHS=${EPOCHS:-$(_cfg epochs 2)}
+LR=${LR:-$(_cfg lr 1e-5)}
+MAX_LENGTH=${MAX_LENGTH:-$(_cfg max_length 139264)}
+TEACHER_PERCENT=${TEACHER_PERCENT:-$(_cfg teacher_sample_percent 50)}
 
 BATCH_PER_FORWARD=$((NNODES * NPROC_PER_NODE * MICRO_BATCH))
 if (( BATCH_PER_FORWARD > GLOBAL_BATCH || GLOBAL_BATCH % BATCH_PER_FORWARD != 0 )); then
@@ -63,7 +88,7 @@ export DS_SKIP_CUDA_CHECK=1
 
 ARGS=(
     "$SFT_DIR/train.py"
-    --model-family qwen27b
+    --config "$CONFIG"
     --model "$MODEL_PATH"
     --reference-processor "$REFERENCE_PROCESSOR"
     --data "$DATA_DIR"
@@ -71,7 +96,6 @@ ARGS=(
     --output "$OUTPUT_DIR"
     --micro-batch "$MICRO_BATCH"
     --gradient-accumulation-steps "$GRAD_ACCUM"
-    --no-activation-offload
     --max-length "$MAX_LENGTH"
     --epochs "$EPOCHS"
     --lr "$LR"

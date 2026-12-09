@@ -12,8 +12,10 @@ Online GRPO RL (`N=8` rollouts per initial state, terminal `1`/`0` completion re
 - **Non-thinking concise mode**: `enable_thinking=false`, `format=rua_harness_native`, concise SFT-aligned prompt (`max_turns=60`)
 - **Adaptive initial-state downweighting**: enabled by default (`INITIAL_STATE_SAMPLING=true`, `skip_probability=0.8`, `recovery_groups=1`, `recovery_min_failures=2`); set `INITIAL_STATE_SAMPLING=false` to disable.
 
-## Scripts & Model Recipes
-- `models/qwen3_8_27b.sh`: Hardware & model recipe for Qwen3.8-27B (`gb300` / `b200` / `h100`); override with `MODEL_FILE=...` or `FAST_RUA_MODEL_RECIPE=...` to plug in another backbone.
+## Configs, Scripts & Model Recipes
+- `configs/libero_qwen27b.yaml`, `configs/libero_robotiq_qwen27b.yaml`: YAML RL recipes (`batch_size`, `rollout.n`, `max_prompt_length`, `max_response_length`, `initial_state_sampling`, optional `hydra_overrides`); customize via `CONFIG=/path/to/custom.yaml` or override any parameter via env vars / trailing Hydra args.
+- `configs/hardware/{b200,h100,gb300}.yaml`: Per-GPU hardware presets (`TP`, `SP`, `FSDP_SIZE`, `attn_implementation`, `LMCache`, offload settings; override via `HARDWARE_CONFIG=...`).
+- `models/qwen3_8_27b.sh`: Hardware & model recipe loader for Qwen3.8-27B; override with `MODEL_FILE=...` or `FAST_RUA_MODEL_RECIPE=...` to plug in another backbone.
 - `scripts/_launch_grpo.sh`: Shared model-agnostic GRPO Ray/veRL training launcher.
 - `scripts/env_paths.sh`: Parameterized environment defaults (`RUA_HARNESS_ROOT` defaults to `$FAST_RUA_ROOT/harness`).
 - `scripts/libero_profile.sh`: Switches between `libero` and `libero_robotiq`.

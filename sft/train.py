@@ -109,33 +109,142 @@ def validation_metrics(prediction):
     return {'loss': float(nll / tokens), 'supervised_tokens': int(tokens)}
 
 
-def main():
+def _is_strict_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_strict_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _load_sft_yaml(path: Path) -> dict:
+    import yaml
+
+    raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f'SFT config {path} must be a YAML mapping')
+    launcher_only = {'nnodes', 'nproc_per_node', 'global_batch_size'}
+    path_keys = {'model', 'reference_processor', 'data', 'train_length_index', 'onevision', 'output', 'deepspeed'}
+    int_keys = {'micro_batch', 'gradient_accumulation_steps', 'max_length', 'teacher_sample_percent', 'seed', 'data_seed'}
+    num_keys = {'epochs', 'lr', 'warmup_ratio', 'weight_decay', 'max_grad_norm'}
+    str_keys = {'model_family', 'lr_scheduler_type'}
+    bool_keys = {'activation_offload'}
+    allowed = launcher_only | path_keys | int_keys | num_keys | str_keys | bool_keys
+    unknown = sorted(set(raw) - allowed)
+    if unknown:
+        raise ValueError(f'Unknown key(s) in {path}: {", ".join(unknown)}')
+    defaults = {}
+    for k, v in raw.items():
+        if k in launcher_only or v is None:
+            continue
+        if k in path_keys:
+            if not isinstance(v, (str, Path)):
+                raise ValueError(f'{path}: {k} must be a path string, got {type(v).__name__}')
+            p = Path(v)
+            if k == 'deepspeed' and not p.is_absolute():
+                p = (path.parent / p).resolve()
+            defaults[k] = p
+        elif k in int_keys:
+            if not _is_strict_int(v):
+                raise ValueError(f'{path}: {k} must be an integer, got {v!r} ({type(v).__name__})')
+            defaults[k] = v
+        elif k in num_keys:
+            if not _is_strict_number(v):
+                raise ValueError(f'{path}: {k} must be a number, got {v!r} ({type(v).__name__})')
+            defaults[k] = float(v)
+        elif k in bool_keys:
+            if not isinstance(v, bool):
+                raise ValueError(f'{path}: {k} must be a boolean (true/false), got {v!r} ({type(v).__name__})')
+            defaults[k] = v
+        elif k in str_keys:
+            if not isinstance(v, str) or not v.strip():
+                raise ValueError(f'{path}: {k} must be a non-empty string, got {v!r}')
+            defaults[k] = v
+    return defaults
+
+
+def _validate_args(args, parser: argparse.ArgumentParser) -> None:
+    missing = [name for name in ('model', 'data', 'output', 'deepspeed') if getattr(args, name) is None]
+    if missing:
+        parser.error('the following arguments are required (via CLI or --config): ' + ', '.join(f'--{m}' for m in missing))
+    if args.model_family not in ('qwen27b',):
+        parser.error(f"invalid --model-family: {args.model_family!r} (choose from 'qwen27b')")
+    if not _is_strict_int(args.micro_batch) or args.micro_batch not in (1, 2, 4):
+        parser.error(f'invalid --micro-batch: {args.micro_batch!r} (choose from 1, 2, 4)')
+    if not _is_strict_int(args.teacher_sample_percent) or args.teacher_sample_percent not in (25, 50):
+        parser.error(f'invalid --teacher-sample-percent: {args.teacher_sample_percent!r} (choose from 25, 50)')
+    if not _is_strict_int(args.gradient_accumulation_steps) or args.gradient_accumulation_steps < 1:
+        parser.error(f'invalid --gradient-accumulation-steps: {args.gradient_accumulation_steps!r} (must be integer >= 1)')
+    if not _is_strict_int(args.max_length) or args.max_length < 2:
+        parser.error(f'invalid --max-length: {args.max_length!r} (must be integer >= 2)')
+    if not _is_strict_int(args.seed) or not _is_strict_int(args.data_seed):
+        parser.error(f'invalid --seed/--data-seed: {args.seed!r}, {args.data_seed!r} (must be integers)')
+    if not _is_strict_number(args.epochs) or args.epochs <= 0:
+        parser.error(f'invalid --epochs: {args.epochs!r} (must be > 0)')
+    if not _is_strict_number(args.lr) or args.lr <= 0:
+        parser.error(f'invalid --lr: {args.lr!r} (must be > 0)')
+    if not _is_strict_number(args.warmup_ratio) or not (0.0 <= args.warmup_ratio < 1.0):
+        parser.error(f'invalid --warmup-ratio: {args.warmup_ratio!r} (must be in [0.0, 1.0))')
+    if not _is_strict_number(args.weight_decay) or args.weight_decay < 0.0:
+        parser.error(f'invalid --weight-decay: {args.weight_decay!r} (must be >= 0.0)')
+    if not _is_strict_number(args.max_grad_norm) or args.max_grad_norm < 0.0:
+        parser.error(f'invalid --max-grad-norm: {args.max_grad_norm!r} (must be >= 0.0)')
+    if not isinstance(args.lr_scheduler_type, str) or not args.lr_scheduler_type.strip():
+        parser.error(f'invalid --lr-scheduler-type: {args.lr_scheduler_type!r}')
+    if args.activation_offload is not None and not isinstance(args.activation_offload, bool):
+        parser.error(f'invalid --activation-offload: {args.activation_offload!r} (must be boolean)')
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--model', type=Path, required=True)
+    parser.add_argument('--config', type=Path, default=None,
+                        help='Optional YAML config file (e.g. sft/configs/qwen3_8_27b.yaml); CLI flags override YAML')
+    parser.add_argument('--model', type=Path, default=None)
     parser.add_argument('--reference-processor', type=Path, default=None,
                         help='Optional reference processor/tokenizer path (defaults to --model)')
     parser.add_argument('--micro-batch', type=int, choices=(1, 2, 4), default=1,
                         help='Per-GPU micro-batch size (1 for 27B; 2 or 4 for Qwen3.5-9B/4B via batched_sft)')
     parser.add_argument('--model-family', choices=('qwen27b',), default='qwen27b')
-    parser.add_argument('--data', type=Path, required=True)
-    parser.add_argument('--train-length-index', type=Path,
+    parser.add_argument('--data', type=Path, default=None)
+    parser.add_argument('--train-length-index', type=Path, default=None,
                         help='Dataset-specific JSONL with id/total_tokens for train length grouping')
-    parser.add_argument('--onevision', type=Path, help='Published teacher answers or a Qwen27B OneVision snapshot')
+    parser.add_argument('--onevision', type=Path, default=None,
+                        help='Published teacher answers or a Qwen27B OneVision snapshot')
     parser.add_argument('--teacher-sample-percent', type=int, choices=(25, 50), default=50,
                         help='Teacher share of cotrain samples by row count')
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--deepspeed', type=Path, required=True)
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--deepspeed', type=Path, default=None)
     parser.add_argument('--epochs', type=float, default=2)
     parser.add_argument('--lr', type=float, default=1e-5)
+    parser.add_argument('--lr-scheduler-type', type=str, default='cosine')
+    parser.add_argument('--warmup-ratio', type=float, default=0.03)
+    parser.add_argument('--weight-decay', type=float, default=0.0)
+    parser.add_argument('--max-grad-norm', type=float, default=1.0)
+    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--data-seed', type=int, default=42)
     parser.add_argument('--gradient-accumulation-steps', type=int, default=1)
     parser.add_argument('--activation-offload', action=argparse.BooleanOptionalAction, default=None,
                         help='Offload checkpoint activations to CPU (default: off for Qwen27B)')
     parser.add_argument('--max-length', type=int, default=139264)
     parser.add_argument('--check-data', action='store_true')
     parser.add_argument('--smoke', action='store_true', help='One optimizer update on real rows, without a checkpoint')
-    args = parser.parse_args()
-    if args.gradient_accumulation_steps < 1 or args.max_length < 2 or args.lr <= 0 or args.epochs <= 0:
-        parser.error('Invalid batch accumulation, context length, learning rate or epoch count')
+    return parser
+
+
+def parse_args(argv=None):
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument('--config', type=Path, default=None)
+    known, _ = pre.parse_known_args(argv)
+    parser = build_parser()
+    if known.config is not None:
+        parser.set_defaults(**_load_sft_yaml(known.config))
+    args = parser.parse_args(argv)
+    _validate_args(args, parser)
+    return args
+
+
+def main():
+    args = parse_args()
     activation_offload = bool(args.activation_offload)
     processor_path = args.reference_processor or args.model
     processor = AutoProcessor.from_pretrained(processor_path, local_files_only=True)
@@ -186,17 +295,18 @@ def main():
         train = CotrainDataset([train, general], teacher_sample_percent=args.teacher_sample_percent)
     training = TrainingArguments(
         output_dir=str(args.output), num_train_epochs=args.epochs, max_steps=1 if args.smoke else -1,
-        learning_rate=args.lr, lr_scheduler_type='cosine', warmup_steps=0 if args.smoke else 0.03,
+        learning_rate=args.lr, lr_scheduler_type=args.lr_scheduler_type,
+        warmup_steps=0 if args.smoke else args.warmup_ratio,
         per_device_train_batch_size=args.micro_batch, per_device_eval_batch_size=1,
         gradient_accumulation_steps=args.gradient_accumulation_steps, average_tokens_across_devices=True,
         train_sampling_strategy='sequential' if args.smoke else 'random',
         bf16=True, deepspeed=ds, gradient_checkpointing=True,
         gradient_checkpointing_kwargs={'use_reentrant': False, 'offload': activation_offload},
-        weight_decay=0.0, max_grad_norm=1.0, logging_steps=1, logging_nan_inf_filter=False,
+        weight_decay=args.weight_decay, max_grad_norm=args.max_grad_norm, logging_steps=1, logging_nan_inf_filter=False,
         # The half-epoch callback schedules evaluation and export on the same update.
         save_strategy='no', save_only_model=True, eval_strategy='no', do_eval=not args.smoke,
         remove_unused_columns=False, dataloader_num_workers=0,
-        report_to='none', seed=42, data_seed=42)
+        report_to='none', seed=args.seed, data_seed=args.data_seed)
     use_batched = args.micro_batch > 1
     if use_batched:
         from batched_sft import MixedBatchLoss, Qwen3_5ForConditionalGeneration as SupervisedQwen, make_collator
