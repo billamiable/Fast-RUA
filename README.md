@@ -214,7 +214,7 @@ For **split client/server deployment** (running vLLM + SAM3 on a separate GPU se
 
 [Join the Fast-RUA WeChat group · 微信交流群](https://roboterax.github.io/Fast-RUA/join/) or scan the QR code with WeChat.
 
-<a href="https://roboterax.github.io/Fast-RUA/join/"><img src="assets/wechat-join.png" alt="Fast-RUA WeChat group entry page" width="164" height="164"></a>
+<a href="https://roboterax.github.io/Fast-RUA/join/"><img src="https://roboterax.github.io/Fast-RUA/join/group.jpg?v=1cd5161a" alt="Fast-RUA 交流群 · WeChat group invitation" width="350"></a>
 
 ## Acknowledgements & License
 
