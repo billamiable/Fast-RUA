@@ -8,6 +8,7 @@ Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"
 [![Project Page](assets/badges/project-page.svg)](https://roboterax.github.io/Fast-RUA/)
 [![Hugging Face](assets/badges/huggingface.svg)](https://huggingface.co/collections/Haodong082399/fast-rua-6b13c0b0edd1cd05b2ad2935)
 [![ModelScope](assets/badges/modelscope.svg)](https://www.modelscope.cn/collections/haodong123/Fast-RUA)
+[![Join the WeChat group](assets/badges/wechat.svg)](https://roboterax.github.io/Fast-RUA/join/)
 
 </div>
 
@@ -208,6 +209,12 @@ For **split client/server deployment** (running vLLM + SAM3 on a separate GPU se
 - [x] Release full SFT, online RL, local serving, and real-robot FR3 harness code
 - [x] Release Fast-RUA model checkpoints (`27B-RL`, `27B-Real`, `27B-SFT`, `9B-SFT`, `4B-SFT`) on Hugging Face and ModelScope
 - [ ] Explore and support additional open-source VLM foundation backbones with our SFT + RL infrastructure
+
+## Community
+
+[Join the Fast-RUA WeChat group · 微信交流群](https://roboterax.github.io/Fast-RUA/join/) or scan the QR code with WeChat.
+
+<a href="https://roboterax.github.io/Fast-RUA/join/"><img src="assets/wechat-join.png" alt="Fast-RUA WeChat group entry page" width="164" height="164"></a>
 
 ## Acknowledgements & License
 
