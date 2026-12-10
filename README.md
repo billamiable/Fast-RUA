@@ -14,6 +14,7 @@ Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"
 
 ## News
 
+- **[2026-12-10]** We released **Fast-RUA-SFT-Action-Reasoning**, a new simulation Action SFT dataset with concise reasoning before tool calls, on [Hugging Face](https://huggingface.co/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) and [ModelScope](https://www.modelscope.cn/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning).
 - **[2026-12-09] [Important Notice — Please `git pull`]** We unified `examples/eval/` and `serving/` into one-command **3D `rua_harness`** evaluation scripts with **non-thinking mode** (`enable_thinking=false`) and **DFlash2 speculative decoding** (`SPEC_METHOD=dflash`) enabled by default. **If you cloned the repo before commit [`351192a`](https://github.com/roboterax/Fast-RUA/commit/351192a) (Dec 9, 2026), please run `git pull`** — earlier README evaluation commands were already valid, whereas the older standalone `examples/eval/` scripts were separate Ray/veRL cluster recipes (`enable_thinking=true`, without DFlash2) that could be confused with the 3D `rua_harness` workflow and run much slower.
 - **[2026-12-09]** We released the 50:50 VQA co-training teacher dataset **Fast-RUA-SFT-VQA** (`100,722` thinking-mode VQA turns filtered to `<= 8,192` answer tokens from FineVision & LLaVA-OneVision-1.5) on [Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA) and [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-VQA).
 - **[2026-12-07]** We released the simulation Action SFT dataset **Fast-RUA-SFT-Action** (33,932 train + 255 val concise decision turns across LIBERO/LIBERO-PRO, RoboCasa, RoboTwin 2.0, and RoboDojo) on [Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) and [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-Action), along with the unified episode-to-SFT exporter (`sft/scripts/export_episodes_to_sft.py`).
@@ -106,7 +107,12 @@ See [`docs/getting_started/installation.md`](docs/getting_started/installation.m
 
 ### 1. SFT Training (`sft/`)
 
-Download our released SFT datasets — **Fast-RUA-SFT-Action** ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-Action)) and optional 50:50 VQA co-training teacher bank **Fast-RUA-SFT-VQA** ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-VQA)) — or prepare your own (`train.jsonl`, `val.jsonl`, `train.index.jsonl`), then launch DeepSpeed ZeRO-2 training:
+Download an Action SFT dataset and extract its image shards into the dataset directory.
+
+- **Fast-RUA-SFT-Action**, the dataset used in the paper ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-Action)).
+- **Fast-RUA-SFT-Action-Reasoning**, with concise reasoning before tool calls ([Hugging Face](https://huggingface.co/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) | [ModelScope](https://www.modelscope.cn/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning)).
+
+You can also prepare your own action dataset (`train.jsonl`, `val.jsonl`, `train.index.jsonl`). For optional 50:50 VQA co-training, download **Fast-RUA-SFT-VQA** ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-VQA)). Use the commands below to launch DeepSpeed ZeRO-2 training.
 
 ```bash
 export MODEL_PATH=/path/to/Qwen3.8-27B
