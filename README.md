@@ -214,17 +214,12 @@ For **split client/server deployment** (running vLLM + SAM3 on a separate GPU se
 
 [Fast-RUA WeChat groups · 微信交流群](https://roboterax.github.io/Fast-RUA/join/)
 
-**Group 2 · 二群（扫码加入）**
+Scan to join **Group 2（二群）**. **Group 1（一群）** is invitation-only（仅限群成员邀请）.
 
-Scan with WeChat to join.
-
-<a href="https://roboterax.github.io/Fast-RUA/join/#group-2"><img src="https://roboterax.github.io/Fast-RUA/join/group.jpg?v=aacf0ec3" alt="Fast-RUA 交流群 2 · WeChat Group 2" width="350"></a>
-
-**Group 1 · 一群（仅限邀请）**
-
-Ask a current member for an invitation.
-
-<a href="https://roboterax.github.io/Fast-RUA/join/#group-1"><img src="https://roboterax.github.io/Fast-RUA/join/group-1.jpg?v=1cd5161a" alt="Fast-RUA 交流群（一群）· WeChat Group 1, invitation only" width="350"></a>
+<p>
+  <a href="https://roboterax.github.io/Fast-RUA/join/#group-2"><img src="https://roboterax.github.io/Fast-RUA/join/group.jpg?v=aacf0ec3" alt="Fast-RUA 交流群 2 · Scan to join Group 2" width="300"></a>
+  <a href="https://roboterax.github.io/Fast-RUA/join/#group-1"><img src="https://roboterax.github.io/Fast-RUA/join/group-1.jpg?v=1cd5161a" alt="Fast-RUA 交流群（一群）· Group 1 is invitation-only" width="300"></a>
+</p>
 
 ## Acknowledgements & License
 
