@@ -11,15 +11,30 @@
 # or trailing Hydra overrides on the command line.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
+source "$ROOT/rl/scripts/env_paths.sh"
+
 _pick_yaml_python() {
+  local cands=()
+  [[ -n "${YAML_PYTHON:-}" ]] && cands+=("$YAML_PYTHON")
+  [[ -n "${VERL_ENV:-}" ]] && cands+=("$VERL_ENV/bin/python")
+  [[ -n "${WORK_DIR:-}" ]] && cands+=("$WORK_DIR/envs/verl/bin/python")
+  [[ -n "${RUA_HARNESS_PYTHON:-}" ]] && cands+=("$RUA_HARNESS_PYTHON")
+  cands+=(python3)
   local cand
-  for cand in "${YAML_PYTHON:-}" "${VERL_ENV:-}/bin/python" "${WORK_DIR:-}/envs/verl/bin/python" "${RUA_HARNESS_PYTHON:-}" python3; do
-    [[ -n "$cand" ]] || continue
+  for cand in "${cands[@]}"; do
+    if [[ "$cand" == "python3" ]]; then
+      if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then
+        echo python3; return 0
+      fi
+    elif [[ -x "$cand" ]] && "$cand" -c "import yaml" >/dev/null 2>&1; then
+      echo "$cand"; return 0
+    fi
+  done
+  for cand in "${cands[@]}"; do
     if [[ "$cand" == "python3" ]]; then
       command -v python3 >/dev/null 2>&1 && { echo python3; return 0; }
     elif [[ -x "$cand" ]]; then
-      echo "$cand"
-      return 0
+      echo "$cand"; return 0
     fi
   done
   echo python3
@@ -47,7 +62,6 @@ _resolve_repo_path() {
   fi
 }
 
-source "$ROOT/rl/scripts/env_paths.sh"
 source "$ROOT/rl/scripts/libero_profile.sh"
 
 _model_recipe_default=$(_resolve_repo_path "$(_rl_cfg model_recipe rl/models/qwen3_8_27b.sh)")

@@ -26,14 +26,28 @@ model_image_tokens() {
 
 _MODEL_ROOT=${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)}
 _pick_model_yaml_python() {
+  local cands=()
+  [[ -n "${YAML_PYTHON:-}" ]] && cands+=("$YAML_PYTHON")
+  [[ -n "${VERL_ENV:-}" ]] && cands+=("$VERL_ENV/bin/python")
+  [[ -n "${WORK_DIR:-}" ]] && cands+=("$WORK_DIR/envs/verl/bin/python")
+  [[ -x "$_MODEL_ROOT/work/envs/verl/bin/python" ]] && cands+=("$_MODEL_ROOT/work/envs/verl/bin/python")
+  [[ -n "${RUA_HARNESS_PYTHON:-}" ]] && cands+=("$RUA_HARNESS_PYTHON")
+  cands+=(python3)
   local cand
-  for cand in "${YAML_PYTHON:-}" "${VERL_ENV:-}/bin/python" "${WORK_DIR:-}/envs/verl/bin/python" "${RUA_HARNESS_PYTHON:-}" python3; do
-    [[ -n "$cand" ]] || continue
+  for cand in "${cands[@]}"; do
+    if [[ "$cand" == "python3" ]]; then
+      if command -v python3 >/dev/null 2>&1 && python3 -c "import yaml" >/dev/null 2>&1; then
+        echo python3; return 0
+      fi
+    elif [[ -x "$cand" ]] && "$cand" -c "import yaml" >/dev/null 2>&1; then
+      echo "$cand"; return 0
+    fi
+  done
+  for cand in "${cands[@]}"; do
     if [[ "$cand" == "python3" ]]; then
       command -v python3 >/dev/null 2>&1 && { echo python3; return 0; }
     elif [[ -x "$cand" ]]; then
-      echo "$cand"
-      return 0
+      echo "$cand"; return 0
     fi
   done
   echo python3
