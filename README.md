@@ -8,7 +8,7 @@ Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"
 [![Project Page](assets/badges/project-page.svg)](https://roboterax.github.io/Fast-RUA/)
 [![Hugging Face](assets/badges/huggingface.svg)](https://huggingface.co/collections/Haodong082399/fast-rua-6b13c0b0edd1cd05b2ad2935)
 [![ModelScope](assets/badges/modelscope.svg)](https://www.modelscope.cn/collections/haodong123/Fast-RUA)
-[![Join Fast-RUA WeChat Group 2](assets/badges/wechat.svg)](https://roboterax.github.io/Fast-RUA/join/)
+[![Fast-RUA WeChat groups](assets/badges/wechat.svg)](https://roboterax.github.io/Fast-RUA/join/)
 
 </div>
 
@@ -212,9 +212,19 @@ For **split client/server deployment** (running vLLM + SAM3 on a separate GPU se
 
 ## Community
 
-[Join Fast-RUA WeChat Group 2 · Fast-RUA 交流群 2](https://roboterax.github.io/Fast-RUA/join/) or scan the QR code with WeChat.
+[Fast-RUA WeChat groups · 微信交流群](https://roboterax.github.io/Fast-RUA/join/)
 
-<a href="https://roboterax.github.io/Fast-RUA/join/"><img src="https://roboterax.github.io/Fast-RUA/join/group.jpg?v=aacf0ec3" alt="Fast-RUA 交流群 2 · WeChat Group 2 invitation" width="350"></a>
+**Group 2 · 二群（扫码加入）**
+
+Scan with WeChat to join.
+
+<a href="https://roboterax.github.io/Fast-RUA/join/#group-2"><img src="https://roboterax.github.io/Fast-RUA/join/group.jpg?v=aacf0ec3" alt="Fast-RUA 交流群 2 · WeChat Group 2" width="350"></a>
+
+**Group 1 · 一群（仅限邀请）**
+
+Ask a current member for an invitation.
+
+<a href="https://roboterax.github.io/Fast-RUA/join/#group-1"><img src="https://roboterax.github.io/Fast-RUA/join/group-1.jpg?v=1cd5161a" alt="Fast-RUA 交流群（一群）· WeChat Group 1, invitation only" width="350"></a>
 
 ## Acknowledgements & License
 
