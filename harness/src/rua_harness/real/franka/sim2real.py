@@ -4,9 +4,8 @@ from scipy.spatial.transform import Rotation
 
 from ...benches.pose import rotation_of
 from ...errors import Refused
-from ..urai.host import point_of
 from .controller import MotionDisabled, transform
-from .host import FrankaHost
+from .host import FrankaHost, point_of
 
 
 def grasp_to_ee(target_grasp, flange_grasp, flange_ee):

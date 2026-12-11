@@ -4,8 +4,7 @@ from scipy.spatial.transform import Rotation
 
 from ...benches.pose import angles_of, rotation_of
 from ...errors import Refused
-from ..urai.host import point_of, parse_opening
-from .host import FrankaHost
+from .host import FrankaHost, parse_opening, point_of
 from .sim2real import grasp_to_ee
 
 

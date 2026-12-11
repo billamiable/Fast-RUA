@@ -1,4 +1,4 @@
-"""Native single-arm host, independent of URAI's dual-arm frames and HTTP routes."""
+"""Native single-arm FR3 host for physical Franka Research 3 deployment."""
 from __future__ import annotations
 
 import math
@@ -8,10 +8,63 @@ from scipy.spatial.transform import Rotation
 
 from ...errors import Refused
 from ...kernel.host import CallFailed, Stop
+from ...robot import results as R
 from ...vision import overlay
 from ...vision.rgbd import DepthScene, spot
-from ..urai.host import parse_opening, point_of, UraiHost
 from .controller import MotionDisabled, vector
+
+
+def point_of(value) -> np.ndarray:
+    """A world point from a tuple, an array, a Spot, a Thing (its centre) or an ArmStatus (its TCP)."""
+    if isinstance(value, R.Thing):
+        value = value.center
+    elif isinstance(value, R.Spot):
+        if value.xyz is None:
+            raise R.NotFound(f"the Spot has no world point: {value.warning}")
+        value = value.xyz
+    elif isinstance(value, R.ArmStatus):
+        value = value.at
+    try:
+        p = np.asarray(value, float).reshape(-1)
+    except (TypeError, ValueError):
+        raise Refused("a world point is three numbers (x, y, z) in metres") from None
+    if p.size != 3 or not np.all(np.isfinite(p)):
+        raise Refused("a world point is three numbers (x, y, z) in metres")
+    return p
+
+
+def parse_opening(opening) -> float:
+    if isinstance(opening, str):
+        word = opening.strip().lower()
+        if word in ("open", "opened"):
+            return 1.0
+        if word in ("close", "closed", "shut"):
+            return 0.0
+        raise Refused(f"gripper opening must be 0..1, 'open' or 'close', not {opening!r}")
+    try:
+        value = float(opening)
+    except (TypeError, ValueError):
+        raise Refused(f"gripper opening must be 0..1, 'open' or 'close', not {opening!r}") from None
+    if not 0.0 <= value <= 1.0:
+        raise Refused(f"gripper opening must be between 0 (closed) and 1 (open), not {value}")
+    return value
+
+
+def _outlines(masks, cam: str) -> list[tuple[np.ndarray, str]]:
+    if masks is None:
+        return []
+    out = []
+    for item in R.mask_items(masks):
+        if isinstance(item, R.Mask):
+            if item.cam == cam:
+                out.append((item.pixels, f"#{item.id} {item.label}"))
+        elif isinstance(item, R.Thing):
+            m = item.masks.get(cam)
+            if m is not None:
+                out.append((m.pixels, f"T{item.id} {item.label}"))
+        else:
+            raise Refused("look(masks=...): give supplied Masks, Things or a Thing's .masks")
+    return out
 
 PUBLIC = ('goto', 'gripper', 'home', 'wait', 'look', 'image', 'depth', 'camera',
           'to_world', 'to_pixel', 'state', 'task', 'find', 'measure', 'things')
@@ -184,7 +237,7 @@ class FrankaHost:
         images = []
         for name, view in views.items():
             im, _ = overlay.render(view.image, cam=name, grid=bool(grid), marks=marks,
-                                   outlines=UraiHost._outlines(self, masks, name), crop=crop, zoom=zoom,
+                                   outlines=_outlines(masks, name), crop=crop, zoom=zoom,
                                    project=lambda p, c=view.camera: c.pixel(point_of(p)))
             images.append((name, im))
         if tile and len(images) > 1:

@@ -9,7 +9,7 @@ records.  Everything that depends on the benchmark comes from a Session:
 
 RoboDojo's is :class:`rua_harness.xpl.session.RoboDojoSession` (XPolicyLab drives the simulator).
 The other benchmarks run their simulator in a server process of their own; their sessions are
-under :mod:`rua_harness.benches`.  The real robot's (:mod:`rua_harness.real.urai`) has no judge and
+under :mod:`rua_harness.benches`.  The real robot's (:mod:`rua_harness.real.franka`) has no judge and
 words what the model is told in its own way, through the hooks of the last section.
 """
 

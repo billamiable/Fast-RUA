@@ -1,6 +1,6 @@
 HexaShell
 An agent harness for robot manipulation: RoboDojo's two-arm table tasks, RoboCasa365, LIBERO-PRO,
-RoboTwin 2.0, and a real robot through URAI.
+and RoboTwin 2.0.
 
 HexaShell's code is its own, but it rests on other projects' files, measurements and ideas:
 
@@ -76,16 +76,6 @@ RPent (Apache License 2.0)
   - hexashell/benches/robotwin/eval_seeds.json is a copy of RPent's RoboTwin evaluation list
     (robots/robotwin/eval/demo_randomized.json at commit 886b3b2: 50 tasks, five checked seeds
     each, with their instructions), which gives the task list and a check of the seed scan.
-
-URAI (Apache License 2.0, Copyright 2026 Hexafuture Inc. and the URAI authors,
-  https://github.com/HexaFuture/URAI)
-  - hexashell/real/urai/capsules.py is a copy of the ray-capsule intersection and its pixel windows
-    from URAI's urai/robot/scene.py (Capsule, _capsule_hit, _capsule_window, _camera_rays,
-    _pixel_rays, _window), with public names and without the capsules' colour;
-  - prompts/urai/*.md are the English real-robot prompts of URAI's HexaShell harness, copied
-    unchanged, and the sentences of hexashell/real/urai/texts.py are that harness's English ones;
-  - hexashell/real/urai follows that harness and talks to URAI only over its HTTP interface; URAI
-    itself is not part of this repository.
 
 SAM3 (Meta) runs as a separate local service (services/sam3_server.py); its code and weights are
 not part of this repository.
