@@ -41,26 +41,127 @@ Fast-RUA combines dedicated **3D perception tools**, **supervised fine-tuning on
 
 See the [project page](https://roboterax.github.io/Fast-RUA/) for the method, experiments, and robot demonstrations.
 
-## Features
+## Installation
 
-- **Full SFT + Online RL Infrastructure for Different VLM Backbones**: End-to-end SFT and online RL post-training infrastructure supporting multiple VLM backbones and model scales (**Qwen3.8-27B**, **Qwen3.5-9B**, **Qwen3.5-4B**), designed to extend cleanly to additional VLM foundation models.
-- **Unified 3D Perception & Control Harness (`harness/`)**: Shared Python 3D perception and control interface supporting multiple simulation environments and physical robot deployment.
-- **Real-Time Local Serving (`serving/`)**: Production-ready local vLLM (`serve_vllm.sh`) with `<1 s` DFlash2 speculative decoding by default (`SPEC_METHOD=dflash|mtp|none`, `serve_dflash.py`) and a local capture gateway (`local_gateway.py`).
+Fast-RUA separates its runtimes cleanly into modular environments (using a PEAR-style `scripts/install.sh` pinned installer under a shared `WORK_DIR`, plus standalone benchmark setup scripts under `harness/scripts/setup/`):
 
-## Repository Structure
+```bash
+# 1. 3D perception & control harness (+ SAM3 service)
+pip install -r harness/requirements.txt
 
-```text
-Fast-RUA/
-├── harness/        # 3D perception & control Python harness (`src/rua_harness`, SAM3, prompts, sim & FR3 backends)
-├── sft/            # Concise robot-use SFT + 50:50 VQA co-training, data preparation, DeepSpeed configs
-├── rl/             # Online GRPO RL & LIBERO/RoboLab evaluation launchers
-├── serving/        # Local vLLM serving with <1s DFlash2 speculative decoding (default) / MTP / standard vLLM, gateway
-├── src/            # Core distributed RL, rollout & environment engine (`fast_rua`)
-├── 3rdparty/       # Third-party RL patches (verl, LMCache)
-├── scripts/        # Environment installation, checkpoint export & Ray cluster utilities
-├── examples/       # Base model training & benchmark evaluation examples
-└── docs/           # Installation and quickstart guides
+# 2. RL training, vLLM serving & pinned simulator runtimes (brings its own uv + micromamba)
+export WORK_DIR=/path/to/fast-rua-work
+bash scripts/install.sh libero_run    # verl + LIBERO + GPU verification (or: verl, server, robolab, robodojo)
+
+# 3. Optional standalone benchmark venvs for 3D rua_harness evaluation (creates harness/.venvs/bench-*)
+bash harness/scripts/setup/setup_libero.sh
+bash harness/scripts/setup/setup_robocasa.sh
+bash harness/scripts/setup/setup_robotwin.sh
 ```
+
+See [`docs/getting_started/installation.md`](docs/getting_started/installation.md) for the full target table (`verl`, `server`, `robolab`, `robodojo`, `evalscope`, `rua_harness_host`, etc.), CPU-node build instructions, SFT / DFlash2 serving requirements, and [`harness/config/env.example.sh`](harness/config/env.example.sh) environment variables.
+
+## Quick Start
+
+[All model checkpoints](#model-checkpoints) · [All datasets](#datasets) · [Detailed setup](docs/getting_started/quickstart.md)
+
+### 1. LIBERO Evaluation
+
+Download: [Fast-RUA-27B-RL](https://huggingface.co/Haodong082399/Fast-RUA-27B-RL) · [SAM3](https://huggingface.co/facebook/sam3) · [DFlash2 draft](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2). Use the local paths in the command below.
+
+Run a LIBERO episode with local serving ([configuration and multi-node evaluation](docs/getting_started/quickstart.md#libero-evaluation)):
+
+```bash
+# One-click single-node evaluation via 3D rua_harness (add MODE=batch for full sweeps)
+MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
+DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
+SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
+TASK=libero_spatial_t0 SEED=0 \
+  bash examples/eval/eval_libero.sh
+```
+
+### 2. RoboLab-120 & Multi-Simulator Evaluation
+
+Reuse the [Fast-RUA-27B-RL](https://huggingface.co/Haodong082399/Fast-RUA-27B-RL), [SAM3](https://huggingface.co/facebook/sam3), and [DFlash2 draft](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) checkpoints from the LIBERO example.
+
+Evaluate zero-shot transfer on **[RoboLab](https://github.com/NVlabs/RoboLab)-120** ([configuration and batch runs](docs/getting_started/quickstart.md#robolab-120-evaluation)):
+
+```bash
+# Run a single RoboLab episode
+MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
+DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
+SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
+WORK_DIR=/path/to/fast-rua-work \
+TASK=AnimalsInBinTask SEED=0 \
+  bash examples/eval/eval_robolab.sh
+```
+
+For **RoboTwin 2.0**, **RoboCasa**, and **RoboDojo**, see the [benchmark guide](docs/getting_started/quickstart.md#other-simulation-benchmarks).
+
+### 3. Real-Robot Testing (Franka FR3)
+
+Download: [Fast-RUA-27B-Real](https://huggingface.co/Haodong082399/Fast-RUA-27B-Real) · [SAM3](https://huggingface.co/facebook/sam3) · [DFlash2 draft](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2).
+
+Test Fast-RUA on **Franka FR3 + Robotiq 2F-85** ([setup and calibration](docs/real_robot.md)):
+
+```bash
+# 1) Read-only camera & safety check (default; no robot motion)
+ROBOT_CONFIG=harness/config/fr3.local.json \
+  bash examples/eval/eval_franka_real.sh
+
+# 2) Run a task (press 'q' or Ctrl+C to stop)
+ALLOW_MOTION=1 \
+MODEL_PATH=./checkpoints/Fast-RUA-27B-Real \
+DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
+SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
+ROBOT_CONFIG=harness/config/fr3.local.json \
+TASK_SKILL=write_whiteboard_math \
+TASK="Solve the equation on the whiteboard and write the answer." \
+  bash examples/eval/eval_franka_real.sh
+```
+
+See the [deployment guide](docs/real_robot.md) for remote serving and task skills, or the [adaptation guide](docs/real_robot_adaptation.md) for other single- or dual-arm robots.
+
+### 4. SFT Training on Teacher Trajectories (`sft/`)
+
+Base model: [Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B).
+
+Download [Fast-RUA-SFT-Action](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) and extract its image shards into the dataset directory. For optional 50:50 VQA co-training, add [Fast-RUA-SFT-VQA](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA). See [all datasets](#datasets) for the reasoning variant and ModelScope downloads.
+
+```bash
+export MODEL_PATH=/path/to/Qwen3.8-27B
+export DATA_DIR=/path/to/action-sft-dataset
+export TEACHER_DATA=/path/to/vqa-teacher-answer8k   # optional: enables 50:50 VQA co-training
+export OUTPUT_DIR=./runs/fast-rua-qwen27b-sft
+
+# Dry-run dataset & supervision boundary check (no GPU required)
+bash sft/scripts/run_sft_qwen27b.sh --check-data
+
+# Launch multi-GPU DeepSpeed ZeRO-2 SFT (Qwen3.8-27B)
+bash sft/scripts/run_sft_qwen27b.sh
+
+# Optional: Qwen3.5-4B (2x8 GPUs) or Qwen3.5-9B (4x8 GPUs)
+bash sft/scripts/run_sft_qwen35.sh 4B   # or: 9B
+```
+
+See [`sft/README.md`](sft/README.md) for dataset formatting, VQA teacher preparation, and 4B/9B/27B training details.
+
+### 5. Online RL Training on LIBERO (`rl/`)
+
+Start from your SFT checkpoint or [Fast-RUA-27B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-27B-SFT). Launch [SAM3](https://huggingface.co/facebook/sam3) and run online GRPO RL across all four [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) suites:
+
+```bash
+pip install -r harness/requirements.txt
+SAM3_CHECKPOINT_PATH=/path/to/sam3.pt bash harness/scripts/sam3_service.sh start 0 18300
+
+export MODEL=/path/to/fast-rua-sft-checkpoint
+export WORK_DIR=/path/to/fast-rua-work
+export RUA_HARNESS_BENCH=libero   # or libero_robotiq
+
+bash rl/scripts/run_rl_libero.sh
+```
+
+See [`rl/README.md`](rl/README.md) for multi-node rollout setup (`rl/scripts/start_rollout_node.sh`).
 
 ## Model Checkpoints
 
@@ -97,117 +198,26 @@ modelscope download --model haodong123/Fast-RUA-27B-RL --local_dir ./checkpoints
 
 See [`sft/README.md`](sft/README.md) for data preparation and training details.
 
-## Installation
+## Features
 
-Fast-RUA separates its runtimes cleanly into modular environments (using a PEAR-style `scripts/install.sh` pinned installer under a shared `WORK_DIR`, plus standalone benchmark setup scripts under `harness/scripts/setup/`):
+- **Full SFT + Online RL Infrastructure for Different VLM Backbones**: End-to-end SFT and online RL post-training infrastructure supporting multiple VLM backbones and model scales (**Qwen3.8-27B**, **Qwen3.5-9B**, **Qwen3.5-4B**), designed to extend cleanly to additional VLM foundation models.
+- **Unified 3D Perception & Control Harness (`harness/`)**: Shared Python 3D perception and control interface supporting multiple simulation environments and physical robot deployment.
+- **Real-Time Local Serving (`serving/`)**: Production-ready local vLLM (`serve_vllm.sh`) with `<1 s` DFlash2 speculative decoding by default (`SPEC_METHOD=dflash|mtp|none`, `serve_dflash.py`) and a local capture gateway (`local_gateway.py`).
 
-```bash
-# 1. 3D perception & control harness (+ SAM3 service)
-pip install -r harness/requirements.txt
+## Repository Structure
 
-# 2. RL training, vLLM serving & pinned simulator runtimes (brings its own uv + micromamba)
-export WORK_DIR=/path/to/fast-rua-work
-bash scripts/install.sh libero_run    # verl + LIBERO + GPU verification (or: verl, server, robolab, robodojo)
-
-# 3. Optional standalone benchmark venvs for 3D rua_harness evaluation (creates harness/.venvs/bench-*)
-bash harness/scripts/setup/setup_libero.sh
-bash harness/scripts/setup/setup_robocasa.sh
-bash harness/scripts/setup/setup_robotwin.sh
+```text
+Fast-RUA/
+├── harness/        # 3D perception & control Python harness (`src/rua_harness`, SAM3, prompts, sim & FR3 backends)
+├── sft/            # Concise robot-use SFT + 50:50 VQA co-training, data preparation, DeepSpeed configs
+├── rl/             # Online GRPO RL & LIBERO/RoboLab evaluation launchers
+├── serving/        # Local vLLM serving with <1s DFlash2 speculative decoding (default) / MTP / standard vLLM, gateway
+├── src/            # Core distributed RL, rollout & environment engine (`fast_rua`)
+├── 3rdparty/       # Third-party RL patches (verl, LMCache)
+├── scripts/        # Environment installation, checkpoint export & Ray cluster utilities
+├── examples/       # Base model training & benchmark evaluation examples
+└── docs/           # Installation and quickstart guides
 ```
-
-See [`docs/getting_started/installation.md`](docs/getting_started/installation.md) for the full target table (`verl`, `server`, `robolab`, `robodojo`, `evalscope`, `rua_harness_host`, etc.), CPU-node build instructions, SFT / DFlash2 serving requirements, and [`harness/config/env.example.sh`](harness/config/env.example.sh) environment variables.
-
-## Quick Start
-
-### 1. LIBERO Evaluation
-
-Run a LIBERO episode with local serving ([configuration and multi-node evaluation](docs/getting_started/quickstart.md#libero-evaluation)):
-
-```bash
-# One-click single-node evaluation via 3D rua_harness (add MODE=batch for full sweeps)
-MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
-DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
-SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-TASK=libero_spatial_t0 SEED=0 \
-  bash examples/eval/eval_libero.sh
-```
-
-### 2. RoboLab-120 & Multi-Simulator Evaluation
-
-Evaluate zero-shot transfer on **[RoboLab](https://github.com/NVlabs/RoboLab)-120** ([configuration and batch runs](docs/getting_started/quickstart.md#robolab-120-evaluation)):
-
-```bash
-# Run a single RoboLab episode
-MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
-DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
-SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-WORK_DIR=/path/to/fast-rua-work \
-TASK=AnimalsInBinTask SEED=0 \
-  bash examples/eval/eval_robolab.sh
-```
-
-For **RoboTwin 2.0**, **RoboCasa**, and **RoboDojo**, see the [benchmark guide](docs/getting_started/quickstart.md#other-simulation-benchmarks).
-
-### 3. Real-Robot Testing (Franka FR3)
-
-Test Fast-RUA on **Franka FR3 + Robotiq 2F-85** ([setup and calibration](docs/real_robot.md)):
-
-```bash
-# 1) Read-only camera & safety check (default; no robot motion)
-ROBOT_CONFIG=harness/config/fr3.local.json \
-  bash examples/eval/eval_franka_real.sh
-
-# 2) Run a task (press 'q' or Ctrl+C to stop)
-ALLOW_MOTION=1 \
-MODEL_PATH=./checkpoints/Fast-RUA-27B-Real \
-DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
-SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-ROBOT_CONFIG=harness/config/fr3.local.json \
-TASK_SKILL=write_whiteboard_math \
-TASK="Solve the equation on the whiteboard and write the answer." \
-  bash examples/eval/eval_franka_real.sh
-```
-
-See the [deployment guide](docs/real_robot.md) for remote serving and task skills, or the [adaptation guide](docs/real_robot_adaptation.md) for other single- or dual-arm robots.
-
-### 4. SFT Training on Teacher Trajectories (`sft/`)
-
-Choose an Action SFT dataset from [Datasets](#datasets) and extract its image shards into the dataset directory, or prepare your own (`train.jsonl`, `val.jsonl`, `train.index.jsonl`). For optional 50:50 VQA co-training, also download **Fast-RUA-SFT-VQA** from the same section.
-
-```bash
-export MODEL_PATH=/path/to/Qwen3.8-27B
-export DATA_DIR=/path/to/action-sft-dataset
-export TEACHER_DATA=/path/to/vqa-teacher-answer8k   # optional: enables 50:50 VQA co-training
-export OUTPUT_DIR=./runs/fast-rua-qwen27b-sft
-
-# Dry-run dataset & supervision boundary check (no GPU required)
-bash sft/scripts/run_sft_qwen27b.sh --check-data
-
-# Launch multi-GPU DeepSpeed ZeRO-2 SFT (Qwen3.8-27B)
-bash sft/scripts/run_sft_qwen27b.sh
-
-# Optional: Qwen3.5-4B (2x8 GPUs) or Qwen3.5-9B (4x8 GPUs)
-bash sft/scripts/run_sft_qwen35.sh 4B   # or: 9B
-```
-
-See [`sft/README.md`](sft/README.md) for dataset formatting, VQA teacher preparation, and 4B/9B/27B training details.
-
-### 5. Online RL Training on LIBERO (`rl/`)
-
-Start the [SAM3](https://github.com/facebookresearch/sam3) 3D perception service ([checkpoint](https://huggingface.co/facebook/sam3)) and launch online GRPO RL across all four [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) suites:
-
-```bash
-pip install -r harness/requirements.txt
-SAM3_CHECKPOINT_PATH=/path/to/sam3.pt bash harness/scripts/sam3_service.sh start 0 18300
-
-export MODEL=/path/to/fast-rua-sft-checkpoint
-export WORK_DIR=/path/to/fast-rua-work
-export RUA_HARNESS_BENCH=libero   # or libero_robotiq
-
-bash rl/scripts/run_rl_libero.sh
-```
-
-See [`rl/README.md`](rl/README.md) for multi-node rollout setup (`rl/scripts/start_rollout_node.sh`).
 
 ## TODO
 
