@@ -79,7 +79,7 @@ Match these exact conventions (used across all Fast-RUA checkpoints and [`harnes
      - **Single-arm**: calibrate eye-in-hand **`T_flange_camera`** (camera optical frame → flange frame). On every frame capture, read live FK `T_base_flange` and compute `T_base_camera = T_base_flange @ T_flange_camera`.
      - **Dual-arm**: calibrate **both wrist cameras independently** — **`T_left_flange_camera`** (`left_wrist`) and **`T_right_flange_camera`** (`right_wrist`) — and compose each with its own arm's live FK in the shared world frame (`T_world_left_flange @ T_left_flange_camera` and `T_world_right_flange @ T_right_flange_camera`). Do **not** assume the two wrist mounts are exact mirrors without calibrating both.
    - **Resolution consistency**: if you resize raw frames (e.g., `1280×720 → 640×360`), scale `K` (`fx, cx` by `W_out/W_in`; `fy, cy` by `H_out/H_in`) and resize RGB + depth identically. If a wrist camera is physically mounted upside-down and rotated `180°`, rotate both RGB and depth together and update `K` / `T_flange_camera` consistently.
-   - **Depth**: aligned metric depth in meters along the optical axis (RGB-D such as ZED / RealSense / Orbbec). If you only have RGB cameras, mount at least **two calibrated views** so `robot.to_world(..., pair=...)` can triangulate.
+   - **Depth & supported camera hardware**: aligned metric depth in meters along the optical axis. Our reference physical FR3 setup uses **two Stereolabs ZED RGB-D cameras** (`over_shoulder` + `wrist`, via `pyzed` in `NEURAL` depth mode; see [`real/franka/zed_worker.py`](../harness/src/rua_harness/real/franka/zed_worker.py)), while new-robot adapters can use **any calibrated RGB-D camera** (Stereolabs ZED, Intel RealSense D435i/D405, Orbbec, etc.). If you only have RGB cameras, mount at least **two calibrated views** so `robot.to_world(..., pair=...)` can triangulate.
 5. **Table height & safety bounds**:
    - Measure the physical tabletop height **`table_z_m`** in robot-base meters (by gently jogging the open TCP to touch a known block/table or reading calibrated marker height).
    - Enforce a hard **`table_guard`** floor and workspace `[x_min..x_max, y_min..y_max, z_min..z_max]` box inside your controller before sending any command to hardware.
@@ -165,9 +165,9 @@ I want to adapt Fast-RUA to a new physical robot: [<ROBOT_NAME>, e.g. xarm7 / ur
 - Arm(s) & SDK/ROS interface: [<e.g. UFactory xArm7 via xArm-Python-SDK at 192.168.1.200, or dual-arm ALOHA/YAM via ROS 2>]
 - Gripper(s): [<e.g. parallel gripper, max opening 0.085 m, binary or continuous, TCP offset 0.17 m along flange +Z>]
 - Cameras:
-  - External / Head: [<e.g. RealSense D435i serial XXX, RGB-D 640x480, calibrated T_base_camera / T_world_camera in <path>]
+  - External / Head: [<e.g. Stereolabs ZED or Intel RealSense D435i / Orbbec, serial XXX, RGB-D 640x360 or 640x480, calibrated T_base_camera / T_world_camera in <path>]
   - Wrist (single-arm) OR Left & Right Wrists (dual-arm — calibrate BOTH independently):
-    - [<single-arm: RealSense D405 serial YYY, calibrated T_flange_camera in <path>, mounted normal/rotated 180 deg>]
+    - [<single-arm: e.g. ZED Mini / RealSense D405 / D435i, serial YYY, calibrated T_flange_camera in <path>, mounted normal/rotated 180 deg>]
     - [<dual-arm: left_wrist serial YYY (T_left_flange_camera) + right_wrist serial ZZZ (T_right_flange_camera)>]
 - Workspace & safety: table_z_m=[<e.g. 0.02>], safe XYZ box=[<x: 0.25..0.65, y: -0.35..0.35, z: 0.03..0.55>], max bring-up speed=0.08 m/s.
 
