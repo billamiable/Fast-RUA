@@ -2,12 +2,11 @@
 # Evaluate a Fast-RUA checkpoint on RoboTwin 2.0 (demo_randomized or demo_clean)
 # using the 3D rua_harness (DEPTH=false RGB-only default matches Fast-RUA-SFT-Action).
 #
-# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway):
+# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway;
+#   simulator Python/env auto-detected from harness/.venvs/bench-robotwin):
 #   MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 #   DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 #   SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-#   RUA_HARNESS_ROBOTWIN_PYTHON=/path/to/bench-robotwin/bin/python \
-#   RUA_HARNESS_ROBOTWIN_ENV=/path/to/robotwin/env.sh \
 #   TASK_CONFIG=demo_randomized TASK=adjust_bottle SEED=100000 \
 #   bash examples/eval/eval_robotwin.sh
 #
@@ -90,7 +89,7 @@ fi
 
 TASK=${TASK:-adjust_bottle}
 SEED=${SEED:-100000}
-: "${RUA_HARNESS_ROBOTWIN_PYTHON:?Set RUA_HARNESS_ROBOTWIN_PYTHON to the RoboTwin 2.0 simulator Python}"
+: "${RUA_HARNESS_ROBOTWIN_PYTHON:?RoboTwin Python not found (run harness/scripts/setup/setup_robotwin.sh or set RUA_HARNESS_ROBOTWIN_PYTHON)}"
 
 CMD=(
   "$PYTHON" -u -m rua_harness.benches.run

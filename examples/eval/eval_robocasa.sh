@@ -2,12 +2,11 @@
 # Evaluate a Fast-RUA checkpoint on RoboCasa (50 target tasks, pretrain / pretrain50)
 # using the 3D rua_harness.
 #
-# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway):
+# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway;
+#   simulator Python/env auto-detected from harness/.venvs/bench-robocasa):
 #   MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 #   DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 #   SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-#   RUA_HARNESS_ROBOCASA_PYTHON=/path/to/bench-robocasa/bin/python \
-#   RUA_HARNESS_ROBOCASA_ENV=/path/to/bench-robocasa/bench-env.sh \
 #   SPLIT=pretrain TASK=CloseFridge SEED=20 bash examples/eval/eval_robocasa.sh
 #
 # Mode B — Reuse an already-running server (omit MODEL_PATH; set API_BASE / MODEL):
@@ -87,7 +86,7 @@ fi
 
 TASK=${TASK:-CloseFridge}
 SEED=${SEED:-20}
-: "${RUA_HARNESS_ROBOCASA_PYTHON:?Set RUA_HARNESS_ROBOCASA_PYTHON to the RoboCasa simulator Python}"
+: "${RUA_HARNESS_ROBOCASA_PYTHON:?RoboCasa Python not found (run harness/scripts/setup/setup_robocasa.sh or set RUA_HARNESS_ROBOCASA_PYTHON)}"
 
 CMD=(
   "$PYTHON" -u -m rua_harness.benches.run

@@ -2,17 +2,17 @@
 # Evaluate a Fast-RUA checkpoint on NVlabs/RoboLab-120 using the 3D rua_harness.
 # Uses official NVlabs/RoboLab camera (WRIST_LEFT), 180-degree rotated wrist RGB-D, and native tabletop height by default.
 #
-# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway):
+# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway;
+#   RoboLab Python auto-detected from $WORK_DIR/envs/robolab or harness/config/env.sh):
 #   MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 #   DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 #   SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-#   RUA_HARNESS_ROBOLAB_PYTHON=/path/to/robolab/bin/python \
-#   RUA_HARNESS_ROBOLAB_ENV=/path/to/robolab/env.sh \
+#   WORK_DIR=/path/to/fast-rua-work \
 #   TASK=AnimalsInBinTask SEED=0 bash examples/eval/eval_robolab.sh
 #
 # Mode B — Reuse an already-running server (omit MODEL_PATH; set API_BASE / MODEL):
 #   API_BASE=http://127.0.0.1:48710/v1 MODEL=fast-rua-qwen27b \
-#   RUA_HARNESS_ROBOLAB_PYTHON=/path/to/robolab/bin/python \
+#   WORK_DIR=/path/to/fast-rua-work \
 #   TASK=AnimalsInBinTask SEED=0 bash examples/eval/eval_robolab.sh
 #
 # Full 120-task batch (e.g. 2 seeds = 240 episodes):
@@ -97,7 +97,7 @@ fi
 
 TASK=${TASK:-AnimalsInBinTask}
 SEED=${SEED:-0}
-: "${RUA_HARNESS_ROBOLAB_PYTHON:?Set RUA_HARNESS_ROBOLAB_PYTHON to the RoboLab Isaac Sim Python}"
+: "${RUA_HARNESS_ROBOLAB_PYTHON:?RoboLab Python not found (run WORK_DIR=... bash scripts/install.sh robolab, set WORK_DIR, or set RUA_HARNESS_ROBOLAB_PYTHON)}"
 
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
 export CUDA_VISIBLE_DEVICES="$EGL"

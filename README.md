@@ -153,15 +153,13 @@ See [`rl/README.md`](rl/README.md) for multi-node rollout setup (`rl/scripts/sta
 
 ### 3. LIBERO Evaluation
 
-Evaluate a checkpoint on LIBERO with one-click local serving (`examples/eval/eval_libero.sh`, defaults to DFlash2 speculative decoding; set `SPEC_METHOD=none` for standard vLLM) or multi-node Ray evaluation (`rl/scripts/eval_libero.sh`):
+Evaluate a checkpoint on LIBERO with one-click local serving (`examples/eval/eval_libero.sh`, defaults to DFlash2 speculative decoding; set `SPEC_METHOD=none` for standard vLLM) or multi-node Ray evaluation (`rl/scripts/eval_libero.sh`). Standard simulator environments installed in the Installation step (`harness/.venvs/bench-*` and `$WORK_DIR/envs/*`, or `harness/config/env.sh`) are auto-detected:
 
 ```bash
 # One-click single-node evaluation via 3D rua_harness (add MODE=batch for full sweeps)
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_LIBERO_PYTHON=/path/to/bench-libero/bin/python \
-RUA_HARNESS_LIBERO_ENV=/path/to/libero/env.sh \
 TASK=libero_spatial_t0 SEED=0 \
   bash examples/eval/eval_libero.sh
 
@@ -174,15 +172,14 @@ RUA_HARNESS_BENCH=libero \
 
 ### 4. RoboLab-120 & Multi-Simulator Evaluation
 
-Zero-shot transfer evaluation on held-out **[RoboLab](https://github.com/NVlabs/RoboLab)-120** (official `WRIST_LEFT` camera layout, 180-degree rotated wrist RGB-D, native tabletop height):
+Zero-shot transfer evaluation on held-out **[RoboLab](https://github.com/NVlabs/RoboLab)-120** (official `WRIST_LEFT` camera layout, 180-degree rotated wrist RGB-D, native tabletop height; auto-detects `$WORK_DIR/envs/robolab/bin/python`):
 
 ```bash
 # One-click evaluation on RoboLab-120 (add MODE=batch SEEDS="0,1" MAX_RUNNING=8 for full 240-episode sweep)
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_ROBOLAB_PYTHON=/path/to/robolab/bin/python \
-RUA_HARNESS_ROBOLAB_ENV=/path/to/robolab/env.sh \
+WORK_DIR=/path/to/fast-rua-work \
 TASK=AnimalsInBinTask SEED=0 \
   bash examples/eval/eval_robolab.sh
 ```

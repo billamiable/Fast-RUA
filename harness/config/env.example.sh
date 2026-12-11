@@ -30,6 +30,8 @@ export RUA_HARNESS_LIBERO_PYTHON=/path/to/RuaHarness/.venvs/bench-libero/bin/pyt
 export RUA_HARNESS_LIBERO_ENV=/path/to/RuaHarness/.bench-data/libero-pro/env.sh
 export RUA_HARNESS_ROBOTWIN_PYTHON=/path/to/RuaHarness/.venvs/bench-robotwin/bin/python
 export RUA_HARNESS_ROBOTWIN_ENV=/path/to/RuaHarness/.bench-data/robotwin/env.sh
+# RoboLab (installed via `WORK_DIR=... bash scripts/install.sh robolab`; auto-detected when WORK_DIR is set)
+export RUA_HARNESS_ROBOLAB_PYTHON=/path/to/fast-rua-work/envs/robolab/bin/python
 # RoboCasa's kitchens: pretrain (RoboCasa's official evaluation split) or pretrain50 (the default when unset)
 export RUA_HARNESS_ROBOCASA_SPLIT=pretrain
 

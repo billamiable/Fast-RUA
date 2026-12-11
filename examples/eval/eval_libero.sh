@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # Evaluate a Fast-RUA checkpoint on LIBERO / LIBERO-Robotiq using the 3D rua_harness.
 #
-# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway):
+# Mode A — One-click (set MODEL_PATH; auto-starts SAM3 + vLLM [default: DFlash2] + gateway;
+#   simulator Python/env auto-detected from harness/.venvs/bench-libero or $WORK_DIR/envs/libero):
 #   MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 #   DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 #   SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-#   RUA_HARNESS_LIBERO_PYTHON=/path/to/bench-libero/bin/python \
-#   RUA_HARNESS_LIBERO_ENV=/path/to/libero/env.sh \
 #   TASK=libero_spatial_t0 SEED=0 bash examples/eval/eval_libero.sh
 #
 # Mode B — Reuse an already-running server (omit MODEL_PATH; set API_BASE / MODEL):
 #   API_BASE=http://127.0.0.1:48710/v1 MODEL=fast-rua-qwen27b \
-#   RUA_HARNESS_LIBERO_PYTHON=/path/to/bench-libero/bin/python \
 #   TASK=libero_spatial_t0 SEED=0 bash examples/eval/eval_libero.sh
 #
 # Batch mode across all LIBERO tasks:
@@ -82,7 +80,7 @@ fi
 
 TASK=${TASK:-libero_spatial_t0}
 SEED=${SEED:-0}
-: "${RUA_HARNESS_LIBERO_PYTHON:?Set RUA_HARNESS_LIBERO_PYTHON to the LIBERO simulator Python}"
+: "${RUA_HARNESS_LIBERO_PYTHON:?LIBERO Python not found (run harness/scripts/setup/setup_libero.sh, set WORK_DIR, or set RUA_HARNESS_LIBERO_PYTHON)}"
 
 CMD=(
   "$PYTHON" -u -m rua_harness.benches.run

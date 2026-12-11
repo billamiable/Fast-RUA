@@ -29,7 +29,7 @@ Every `eval_*.sh` script supports two modes automatically via [`_common.sh`](_co
   - Or pass `SPEC_METHOD=mtp` (for checkpoints retaining MTP weights) / `SPEC_METHOD=none` (standard vLLM).
 - **Reuse Persistent / Remote Server (omit `MODEL_PATH`)**: connects directly to an already-running `API_BASE` (`http://127.0.0.1:48710/v1`) and `SAM3_URL` (`http://127.0.0.1:18300`).
 
-Configure simulator Python paths once in `harness/config/env.sh` (copied from [`harness/config/env.example.sh`](../../harness/config/env.example.sh)) or pass `RUA_HARNESS_<BENCH>_PYTHON` and `RUA_HARNESS_<BENCH>_ENV` inline.
+Standard simulator and serving environments installed via `harness/scripts/setup/setup_*.sh` (`harness/.venvs/bench-*`) or `scripts/install.sh` (`$WORK_DIR/envs/*`) are **auto-detected** (precedence: explicit CLI env vars > `harness/config/env.sh` > default install paths). Copy [`harness/config/env.example.sh`](../../harness/config/env.example.sh) to `harness/config/env.sh` only if you want to pin custom paths once.
 
 ---
 
@@ -41,23 +41,20 @@ Configure simulator Python paths once in `harness/config/env.sh` (copied from [`
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_LIBERO_PYTHON=/path/to/bench-libero/bin/python \
-RUA_HARNESS_LIBERO_ENV=/path/to/libero/env.sh \
 TASK=libero_spatial_t0 SEED=0 \
   bash examples/eval/eval_libero.sh
 ```
 
 ### NVlabs/RoboLab-120
 
-Uses official NVlabs/RoboLab defaults (`CAMERA_LAYOUT=left`, native tabletop height, unrotated wrist RGB-D). Pass `CAMERA_LAYOUT=fr3 PROMPT_VARIANT=fr3` for FR3-aligned viewpoints.
+Uses official NVlabs/RoboLab defaults (`CAMERA_LAYOUT=left`, native tabletop height, 180-degree rotated wrist RGB-D). Pass `CAMERA_LAYOUT=fr3 PROMPT_VARIANT=fr3` for FR3-aligned viewpoints.
 
 ```bash
 # Single task (or add MODE=batch SEEDS="0,1" MAX_RUNNING=8 for full 240-episode sweep)
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_ROBOLAB_PYTHON=/path/to/robolab/bin/python \
-RUA_HARNESS_ROBOLAB_ENV=/path/to/robolab/env.sh \
+WORK_DIR=/path/to/fast-rua-work \
 TASK=AnimalsInBinTask SEED=0 \
   bash examples/eval/eval_robolab.sh
 ```
@@ -71,8 +68,6 @@ TASK=AnimalsInBinTask SEED=0 \
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_ROBOTWIN_PYTHON=/path/to/bench-robotwin/bin/python \
-RUA_HARNESS_ROBOTWIN_ENV=/path/to/robotwin/env.sh \
 TASK_CONFIG=demo_randomized TASK=adjust_bottle SEED=100000 \
   bash examples/eval/eval_robotwin.sh
 ```
@@ -84,8 +79,6 @@ TASK_CONFIG=demo_randomized TASK=adjust_bottle SEED=100000 \
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
-RUA_HARNESS_ROBOCASA_PYTHON=/path/to/bench-robocasa/bin/python \
-RUA_HARNESS_ROBOCASA_ENV=/path/to/bench-robocasa/bench-env.sh \
 SPLIT=pretrain TASK=CloseFridge SEED=20 \
   bash examples/eval/eval_robocasa.sh
 ```

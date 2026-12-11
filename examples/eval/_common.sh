@@ -23,7 +23,7 @@ load_harness_env() {
   # Load machine environment settings ($RUA_HARNESS_ENV or harness/config/env.sh)
   # before selecting PYTHON or starting backend services, so single and batch modes
   # resolve simulator Pythons, env files, and SAM3 checkpoints identically.
-  local harness_dir=${HARNESS:-$ROOT/harness}
+  local harness_dir=${1:-${HARNESS:-$ROOT/harness}}
   local explicit_env=${RUA_HARNESS_ENV:-}
   local env_file=${explicit_env:-$harness_dir/config/env.sh}
 
@@ -31,14 +31,10 @@ load_harness_env() {
     echo "[eval] RUA_HARNESS_ENV file not found: $env_file" >&2
     return 1
   fi
-  if [[ ! -f "$env_file" ]]; then
-    return 0
-  fi
-
   # Preserve explicit caller CLI overrides so unconditional `export VAR=...` lines
   # in env.sh fill defaults without overwriting caller-supplied values.
   local _preserve_vars=(
-    RUA_HARNESS_PYTHON PYTHON_BIN
+    WORK_DIR RUA_HARNESS_PYTHON PYTHON_BIN
     RUA_HARNESS_LIBERO_PYTHON RUA_HARNESS_LIBERO_ENV
     RUA_HARNESS_ROBOLAB_PYTHON RUA_HARNESS_ROBOLAB_ENV
     RUA_HARNESS_ROBOCASA_PYTHON RUA_HARNESS_ROBOCASA_ENV RUA_HARNESS_ROBOCASA_SPLIT
@@ -55,15 +51,96 @@ load_harness_env() {
     fi
   done
 
-  # shellcheck disable=SC1090
-  source "$env_file"
+  if [[ -f "$env_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$env_file"
 
-  local _i
-  for (( _i = 0; _i < ${#_saved_names[@]}; _i++ )); do
-    printf -v "${_saved_names[$_i]}" '%s' "${_saved_vals[$_i]}"
-    export "${_saved_names[$_i]}"
-  done
-  export _RUA_HARNESS_ENV_LOADED="$env_file"
+    local _i
+    for (( _i = 0; _i < ${#_saved_names[@]}; _i++ )); do
+      printf -v "${_saved_names[$_i]}" '%s' "${_saved_vals[$_i]}"
+      export "${_saved_names[$_i]}"
+    done
+    export _RUA_HARNESS_ENV_LOADED="$env_file"
+  fi
+
+  _detect_default_eval_paths "$harness_dir"
+}
+
+_detect_default_eval_paths() {
+  # Auto-detect standard simulator & serving Python paths installed by:
+  #   - harness/scripts/setup/setup_{libero,robocasa,robotwin}.sh  (harness/.venvs/bench-*)
+  #   - WORK_DIR=... bash scripts/install.sh <target>              ($WORK_DIR/envs/*)
+  # Priority: explicit CLI env vars > harness/config/env.sh > auto-detected defaults.
+  local harness_dir=$1
+  local root_dir=${ROOT:-$(cd "$harness_dir/.." && pwd -P)}
+  local work_dirs=()
+  [[ -n "${WORK_DIR:-}" ]] && work_dirs+=("$WORK_DIR")
+  [[ -d "$root_dir/work" && "${WORK_DIR:-}" != "$root_dir/work" ]] && work_dirs+=("$root_dir/work")
+
+  # LIBERO / LIBERO-PRO
+  if [[ -z "${RUA_HARNESS_LIBERO_PYTHON:-}" ]]; then
+    if [[ -x "$harness_dir/.venvs/bench-libero/bin/python" ]]; then
+      export RUA_HARNESS_LIBERO_PYTHON="$harness_dir/.venvs/bench-libero/bin/python"
+    else
+      local wd
+      for wd in ${work_dirs[@]+"${work_dirs[@]}"}; do
+        if [[ -x "$wd/envs/libero/bin/python" ]]; then
+          export RUA_HARNESS_LIBERO_PYTHON="$wd/envs/libero/bin/python"
+          break
+        fi
+      done
+    fi
+  fi
+  if [[ -z "${RUA_HARNESS_LIBERO_ENV:-}" && "${RUA_HARNESS_LIBERO_PYTHON:-}" == "$harness_dir/.venvs/bench-libero/"* && -f "$harness_dir/.bench-data/libero-pro/env.sh" ]]; then
+    export RUA_HARNESS_LIBERO_ENV="$harness_dir/.bench-data/libero-pro/env.sh"
+  fi
+
+  # RoboLab (Isaac Sim / Isaac Lab)
+  if [[ -z "${RUA_HARNESS_ROBOLAB_PYTHON:-}" ]]; then
+    local wd
+    for wd in ${work_dirs[@]+"${work_dirs[@]}"}; do
+      if [[ -x "$wd/envs/robolab/bin/python" ]]; then
+        export RUA_HARNESS_ROBOLAB_PYTHON="$wd/envs/robolab/bin/python"
+        break
+      fi
+    done
+    if [[ -z "${RUA_HARNESS_ROBOLAB_PYTHON:-}" && -x "$harness_dir/.venvs/bench-robolab/bin/python" ]]; then
+      export RUA_HARNESS_ROBOLAB_PYTHON="$harness_dir/.venvs/bench-robolab/bin/python"
+    fi
+  fi
+  if [[ -z "${RUA_HARNESS_ROBOLAB_ENV:-}" && "${RUA_HARNESS_ROBOLAB_PYTHON:-}" == "$harness_dir/.venvs/bench-robolab/"* && -f "$harness_dir/.bench-data/robolab/env.sh" ]]; then
+    export RUA_HARNESS_ROBOLAB_ENV="$harness_dir/.bench-data/robolab/env.sh"
+  fi
+
+  # RoboCasa
+  if [[ -z "${RUA_HARNESS_ROBOCASA_PYTHON:-}" && -x "$harness_dir/.venvs/bench-robocasa/bin/python" ]]; then
+    export RUA_HARNESS_ROBOCASA_PYTHON="$harness_dir/.venvs/bench-robocasa/bin/python"
+  fi
+  if [[ -z "${RUA_HARNESS_ROBOCASA_ENV:-}" && "${RUA_HARNESS_ROBOCASA_PYTHON:-}" == "$harness_dir/.venvs/bench-robocasa/"* && -f "$harness_dir/.venvs/bench-robocasa/bench-env.sh" ]]; then
+    export RUA_HARNESS_ROBOCASA_ENV="$harness_dir/.venvs/bench-robocasa/bench-env.sh"
+  fi
+
+  # RoboTwin 2.0
+  if [[ -z "${RUA_HARNESS_ROBOTWIN_PYTHON:-}" && -x "$harness_dir/.venvs/bench-robotwin/bin/python" ]]; then
+    export RUA_HARNESS_ROBOTWIN_PYTHON="$harness_dir/.venvs/bench-robotwin/bin/python"
+  fi
+  if [[ -z "${RUA_HARNESS_ROBOTWIN_ENV:-}" && "${RUA_HARNESS_ROBOTWIN_PYTHON:-}" == "$harness_dir/.venvs/bench-robotwin/"* && -f "$harness_dir/.bench-data/robotwin/env.sh" ]]; then
+    export RUA_HARNESS_ROBOTWIN_ENV="$harness_dir/.bench-data/robotwin/env.sh"
+  fi
+
+  # vLLM serving Python (scripts/install.sh server or verl)
+  if [[ -z "${PYTHON_BIN:-}" ]]; then
+    local wd
+    for wd in ${work_dirs[@]+"${work_dirs[@]}"}; do
+      if [[ -x "$wd/envs/server/bin/python" ]]; then
+        export PYTHON_BIN="$wd/envs/server/bin/python"
+        break
+      elif [[ -x "$wd/envs/verl/bin/python" ]]; then
+        export PYTHON_BIN="$wd/envs/verl/bin/python"
+        break
+      fi
+    done
+  fi
 }
 
 _eval_cleanup() {
