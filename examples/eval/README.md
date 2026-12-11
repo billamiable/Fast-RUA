@@ -24,7 +24,7 @@ Every `eval_*.sh` script supports two modes automatically via [`_common.sh`](_co
 
 - **One-Click Mode (set `MODEL_PATH`)**: automatically launches **SAM3**, **vLLM (`SPEC_METHOD=dflash` by default)**, and **`local_gateway.py`** on the same machine, waits until healthy, runs the evaluation, and cleans up on exit.
   - **Automatic Server/Client GPU Isolation**: on multi-GPU hosts (`>=3` GPUs), `_common.sh` automatically assigns `VLLM_GPUS=0,1` (server) and places `SIM_GPUS` / `EGL` / `SAM3_GPU` on the remaining GPUs (`2..N-1`) so vLLM and simulators never collide; on 2-GPU hosts it splits `VLLM_GPUS=0` and `SIM_GPUS=SAM3_GPU=1`; on 1-GPU workstations (e.g., single B200) it shares GPU `0` and automatically lowers `GPU_MEM_UTIL=0.65`. You can override `VLLM_GPUS`, `SIM_GPUS`, `EGL`, and `SAM3_GPU` explicitly at any time.
-  - Set `DRAFT_MODEL=/path/to/Qwen3.8-27B-DFlash2` for default DFlash2 speculative decoding.
+  - Download [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) locally (`huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2`) and pass `DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2` for default DFlash2 speculative decoding (not auto-downloaded).
   - Default sampling: simulation benchmarks use **`TEMPERATURE=1.0, TOP_P=0.95`** (matching `src/fast_rua/configs/embodied.yaml`); real-robot FR3 (`eval_franka_real.sh`) uses **`TEMPERATURE=0.35, TOP_P=0.9`**.
   - Or pass `SPEC_METHOD=mtp` (for checkpoints retaining MTP weights) / `SPEC_METHOD=none` (standard vLLM).
 - **Reuse Persistent / Remote Server (omit `MODEL_PATH`)**: connects directly to an already-running `API_BASE` (`http://127.0.0.1:48710/v1`) and `SAM3_URL` (`http://127.0.0.1:18300`).

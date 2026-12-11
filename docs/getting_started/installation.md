@@ -168,7 +168,7 @@ See [`sft/README.md`](../../sft/README.md) for dataset downloads (`Fast-RUA-SFT-
 
 `serving/serve_vllm.sh` and `serving/serve_dflash.py` support three serving modes via `SPEC_METHOD`:
 
-- **`SPEC_METHOD=dflash` *(default)***: `<1 s` speculative decoding using a vLLM build with DFlash2 support and an external draft checkpoint (`DRAFT_MODEL=/path/to/Qwen3.8-27B-DFlash2`).
+- **`SPEC_METHOD=dflash` *(default)***: `<1 s` speculative decoding using a vLLM build with DFlash2 support and the official [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) draft checkpoint downloaded locally (`huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2`, passed via `DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2`). It is not auto-downloaded when `HF_HUB_OFFLINE=1` (default).
 - **`SPEC_METHOD=none`**: Standard vLLM with `qwen3_xml` tool-call parsing and non-thinking mode (`enable_thinking=false`) — no draft model required; works out of the box with the `verl` or `server` environment built by `scripts/install.sh`.
 - **`SPEC_METHOD=mtp`**: Native vLLM Multi-Token Prediction (only for checkpoints retaining MTP head weights; released `Fast-RUA-27B-SFT/RL` checkpoints omit MTP weights and should use `dflash` or `none`).
 

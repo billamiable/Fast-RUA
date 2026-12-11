@@ -57,10 +57,16 @@ def main():
         raise FileNotFoundError(f"Model directory not found: {args.model}")
     if use_dflash:
         if args.draft_model is None:
-            raise ValueError("--spec-method dflash requires --draft-model /path/to/Qwen3.8-27B-DFlash2 "
-                             "(or pass --spec-method mtp / --spec-method none)")
+            raise ValueError(
+                "--spec-method dflash requires --draft-model /path/to/Qwen3.8-27B-DFlash2 "
+                "(download via: huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2, "
+                "or pass --spec-method mtp / --spec-method none)"
+            )
         if not args.draft_model.is_dir():
-            raise FileNotFoundError(f"DFlash2 draft model directory not found: {args.draft_model}")
+            raise FileNotFoundError(
+                f"DFlash2 draft model directory not found: {args.draft_model} "
+                f"(download via: huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir {args.draft_model})"
+            )
     if use_mtp:
         idx_path = args.model / "model.safetensors.index.json"
         if idx_path.exists():

@@ -74,12 +74,14 @@ All Fast-RUA checkpoints are released in standard Hugging Face `safetensors` for
 > **Note on Real-Robot Checkpoint (`Fast-RUA-27B-Real`)**: Compared with the simulation benchmark checkpoints (`Fast-RUA-27B-SFT` / `Fast-RUA-27B-RL`), the real-robot checkpoint extends the SFT stage with **11 custom-built simulation task families** aligned with physical Franka Research 3 camera viewpoints, kinematics, and long-horizon real-world tasks — see [`docs/real_robot.md`](docs/real_robot.md) for the full task list and FR3 deployment guide.
 
 - **3D Perception Backbone**: [SAM3 (`facebook/sam3`)](https://huggingface.co/facebook/sam3) (required for `robot.find` / `robot.measure` in `harness/`).
+- **DFlash2 Draft Model** *(default for `<1 s` speculative decoding)*: [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) (download locally and pass via `DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2`, or set `SPEC_METHOD=none` for standard vLLM without a draft model).
 
 ```bash
 # Download from Hugging Face
 huggingface-cli download Haodong082399/Fast-RUA-27B-RL --local-dir ./checkpoints/Fast-RUA-27B-RL
+huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2
 
-# Or download from ModelScope
+# Or download Fast-RUA checkpoints from ModelScope
 modelscope download --model haodong123/Fast-RUA-27B-RL --local_dir ./checkpoints/Fast-RUA-27B-RL
 ```
 

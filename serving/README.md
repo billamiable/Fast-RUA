@@ -8,7 +8,7 @@ Provides local OpenAI-compatible serving for `Qwen3.8-27B` checkpoints with **DF
 - `local_gateway.py`: Lightweight local HTTP capture gateway forwarding harness episode requests with deterministic `chat_template_kwargs={"enable_thinking": false}`, `stream=false`, and configurable `temperature` / `top_p`.
 
 ## Decoding Settings
-- **Default (`SPEC_METHOD=dflash`)**: DFlash2 speculative decoding (`num_speculative_tokens=7`, `DRAFT_MODEL=/path/to/Qwen3.8-27B-DFlash2`). Compatible with all released `Fast-RUA-27B-SFT`, `Fast-RUA-27B-RL`, and `Fast-RUA-27B-Real` checkpoints.
+- **Default (`SPEC_METHOD=dflash`)**: DFlash2 speculative decoding (`num_speculative_tokens=7`, `DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2`). Download [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) locally first (`huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2`; serving scripts run offline by default and do not auto-download). Compatible with all released `Fast-RUA-27B-SFT`, `Fast-RUA-27B-RL`, and `Fast-RUA-27B-Real` checkpoints.
 - **Alternative (`SPEC_METHOD=mtp`)**: vLLM native MTP (`num_speculative_tokens=3`) for checkpoints that retain built-in MTP weights in their safetensors (includes an automatic preflight check).
 - **Alternative (`SPEC_METHOD=none`)**: Standard vLLM without speculative decoding.
 - **Simulation benchmarks (default in `examples/eval/`)**: `TEMPERATURE=1.0`, `TOP_P=0.95` (matches `src/fast_rua/configs/embodied.yaml`).

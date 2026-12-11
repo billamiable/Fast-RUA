@@ -65,7 +65,7 @@ The repository includes sanitized task skills for the **7 real-world tasks** eva
 - **Cameras**: Two calibrated ZED RGB-D cameras — one **external over-shoulder** camera (`T_base_camera`) and one **wrist-mounted** camera (`T_flange_camera`).
 - **Local Services**:
   - **SAM3 3D perception service** (`harness/scripts/sam3_service.sh`) on port `18300`.
-  - **Local model server**: standard vLLM (`serving/serve_vllm.sh`) or optional `<1 s` DFlash2 speculative decoding (`serving/serve_dflash.py`) on port `18080`, fronted by `serving/local_gateway.py` on port `48710`.
+  - **Local model server**: vLLM with `<1 s` DFlash2 speculative decoding by default (`serving/serve_vllm.sh`, `SPEC_METHOD=dflash`, using [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2); set `SPEC_METHOD=none` for standard vLLM) or `serving/serve_dflash.py` on port `18080`, fronted by `serving/local_gateway.py` on port `48710`.
 
 ### 2. Configure Your Calibrated Rig
 
@@ -83,6 +83,8 @@ See [`harness/config/fr3.example.json`](../harness/config/fr3.example.json) and 
 ```bash
 # Download Fast-RUA-27B-Real (or use modelscope download --model haodong123/Fast-RUA-27B-Real)
 huggingface-cli download Haodong082399/Fast-RUA-27B-Real --local-dir ./checkpoints/Fast-RUA-27B-Real
+# Download the default DFlash2 draft model (or omit and pass SPEC_METHOD=none for standard vLLM)
+huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2
 
 # Read-only hardware, camera & calibration check (default when ALLOW_MOTION is unset; no robot motion)
 ROBOT_CONFIG=harness/config/fr3.local.json \

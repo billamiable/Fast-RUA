@@ -40,11 +40,13 @@ case "$SPEC_METHOD" in
   dflash)
     if [[ -z "$DRAFT_MODEL" ]]; then
       echo "Error: SPEC_METHOD=dflash requires DRAFT_MODEL=/path/to/Qwen3.8-27B-DFlash2." >&2
-      echo "Set DRAFT_MODEL, or switch to SPEC_METHOD=mtp (if checkpoint retains MTP weights) or SPEC_METHOD=none." >&2
+      echo "Download it with: huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwen3.8-27B-DFlash2" >&2
+      echo "Or switch to SPEC_METHOD=mtp (if checkpoint retains MTP weights) or SPEC_METHOD=none." >&2
       exit 1
     fi
     if [[ ! -d "$DRAFT_MODEL" ]]; then
       echo "Error: DRAFT_MODEL directory not found: $DRAFT_MODEL" >&2
+      echo "Download it with: huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir \"$DRAFT_MODEL\"" >&2
       exit 1
     fi
     SPEC_TOKENS=${NUM_SPECULATIVE_TOKENS:-7}
