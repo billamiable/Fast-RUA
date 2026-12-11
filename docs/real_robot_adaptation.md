@@ -59,10 +59,11 @@ Fast-RUA's 3D harness (`robot.find`, `robot.measure`, `robot.to_world`, `robot.t
 
 Match these exact conventions (used across all Fast-RUA checkpoints and [`harness/src/rua_harness/benches/pose.py`](../harness/src/rua_harness/benches/pose.py)):
 
-1. **Robot base frame (meters, right-handed)**:
+1. **Robot base / world frame (meters, right-handed)**:
    - `+X` forward (from robot base toward the workspace)
    - `+Y` left
    - `+Z` up
+   - **Dual-arm rigs**: define **one shared world frame** for both arms with calibrated base transforms (`T_world_base_left`, `T_world_base_right`, e.g., centered between the two bases or anchored at the left base) so `robot.goto("left", ...)`, `robot.goto("right", ...)`, and 3D perception (`robot.find` / `robot.measure`) all live in the exact same coordinate frame.
 2. **Tool orientation (`pitch`, `yaw`, `roll` in degrees)**:
    - Tool rotation columns are `[approach, finger_line, approach × finger_line] = Rz(yaw) @ Ry(pitch) @ Rx(roll)`.
    - `pitch = 0°` points horizontally forward (`+X`); `pitch = 90°` points straight down (`-Z`, default top-down grasp).
@@ -73,8 +74,10 @@ Match these exact conventions (used across all Fast-RUA checkpoints and [`harnes
    - If your parallel-jaw linkage advances or retracts along the approach axis when closing (like the Robotiq 2F-85's `13.6 mm` pad advance), compensate inside the controller on `open → close` so the pads close in place without pressing into the table.
 4. **Camera intrinsics (`K`) and extrinsics (`4×4` homogeneous transforms, meters)**:
    - Use **OpenCV optical frame** (`+X` right, `+Y` down, `+Z` forward along optical axis) for every camera.
-   - **External camera(s)**: calibrate eye-to-hand **`T_base_camera`** (camera optical frame → robot base frame).
-   - **Wrist camera (recommended)**: calibrate eye-in-hand **`T_flange_camera`** (camera optical frame → flange frame). On every frame capture, read live FK `T_base_flange` and compute `T_base_camera = T_base_flange @ T_flange_camera`.
+   - **External / head camera(s)**: calibrate eye-to-hand **`T_base_camera`** (or **`T_world_camera`** on dual-arm rigs, covering both arms' workspaces; camera optical frame → base/world frame).
+   - **Wrist camera(s) (recommended)**:
+     - **Single-arm**: calibrate eye-in-hand **`T_flange_camera`** (camera optical frame → flange frame). On every frame capture, read live FK `T_base_flange` and compute `T_base_camera = T_base_flange @ T_flange_camera`.
+     - **Dual-arm**: calibrate **both wrist cameras independently** — **`T_left_flange_camera`** (`left_wrist`) and **`T_right_flange_camera`** (`right_wrist`) — and compose each with its own arm's live FK in the shared world frame (`T_world_left_flange @ T_left_flange_camera` and `T_world_right_flange @ T_right_flange_camera`). Do **not** assume the two wrist mounts are exact mirrors without calibrating both.
    - **Resolution consistency**: if you resize raw frames (e.g., `1280×720 → 640×360`), scale `K` (`fx, cx` by `W_out/W_in`; `fy, cy` by `H_out/H_in`) and resize RGB + depth identically. If a wrist camera is physically mounted upside-down and rotated `180°`, rotate both RGB and depth together and update `K` / `T_flange_camera` consistently.
    - **Depth**: aligned metric depth in meters along the optical axis (RGB-D such as ZED / RealSense / Orbbec). If you only have RGB cameras, mount at least **two calibrated views** so `robot.to_world(..., pair=...)` can triangulate.
 5. **Table height & safety bounds**:
@@ -85,9 +88,9 @@ Match these exact conventions (used across all Fast-RUA checkpoints and [`harnes
 
 Before running a single move command, pass these three checks:
 
-- [ ] **Forward projection (`to_pixel`)**: project the current TCP pose (and 2–3 known base points / ArUco corners) into both external and wrist camera images; overlay markers and confirm visual alignment within **`< 5–10 px`**.
-- [ ] **Back-projection (`to_world`)**: click a known tabletop point and a known block top in the external view; confirm `z` matches `table_z_m` (within `±1 cm`) and `x, y` match a physical ruler measurement from the robot base.
-- [ ] **Wrist FK pairing**: move the arm manually (or in freedrive / teach mode) to two different poses and re-verify that `to_pixel` on the wrist image still lands on the same tabletop landmark (`T_base_flange @ T_flange_camera` is right-handed and not inverted).
+- [ ] **Forward projection (`to_pixel`)**: project the current TCP pose (both left and right TCPs on dual-arm rigs, plus 2–3 known base points / ArUco corners) into the external/head camera and every wrist camera image; overlay markers and confirm visual alignment within **`< 5–10 px`**.
+- [ ] **Back-projection (`to_world`)**: click a known tabletop point and a known block top in the external/head view; confirm `z` matches `table_z_m` (within `±1 cm`) and `x, y` match a physical ruler measurement from the robot base/world origin.
+- [ ] **Wrist FK pairing (each arm)**: move each arm manually (or in freedrive / teach mode) to two different poses and re-verify that `to_pixel` on that arm's wrist image (`wrist`, or both `left_wrist` and `right_wrist` on dual-arm rigs) still lands on the same tabletop landmark, and that `to_world` from `head`, `left_wrist`, and `right_wrist` agree within `±1–2 cm`.
 
 ---
 
@@ -114,8 +117,8 @@ Before running a single move command, pass these three checks:
 
 - **Single-arm RGB-D manipulator** *(most common: UR5e/UR10e, xArm, Kinova Gen3, KUKA, Flexiv, ARX, YAM, SO-101)*:
   Mirror **`harness/src/rua_harness/real/franka/`** (`robolab_proxy.py`, `robolab.py`, `cameras.py`, `controller.py`, `table_guard.py`, `session.py`, `__main__.py`). Subclass `ArmHost` so you inherit `find`, `measure`, `to_world`, `to_pixel`, `look`, `image`, `depth`, and `camera` for free.
-- **Dual-arm manipulator** *(e.g., dual-arm ALOHA / bimanual tabletop rigs)*:
-  Use **`harness/src/rua_harness/real/franka/`** for physical safety rails (`allow_motion` gate, `table_guard.py`, `operator_stop.py`, `cameras.py`), paired with the dual-arm `robot.*` API contract (`arm="left"|"right"`) from **`harness/src/rua_harness/robot/proxy.py`** and **`harness/src/rua_harness/benches/robotwin/`** (`proxy.py`, `host.py`).
+- **Dual-arm manipulator** *(e.g., dual-arm ALOHA / ARX / Piper / YAM bimanual tabletop rigs)*:
+  Yes — Fast-RUA checkpoints are trained on both single-arm (LIBERO / RoboCasa / RoboLab) and **dual-arm** (RoboDojo / RoboTwin) traces. Use **`harness/src/rua_harness/real/franka/`** for physical safety rails (`allow_motion` gate, `table_guard.py`, `operator_stop.py`, `cameras.py`), paired with the dual-arm `robot.*` API contract (`arm="left"|"right"`) from **`harness/src/rua_harness/robot/proxy.py`** and **`harness/src/rua_harness/benches/robotwin/`** (`proxy.py`, `host.py`), and copy your prompt starting from `harness/prompts/robotwin/` or `harness/prompts/robodojo/`. Make sure to calibrate **both arm bases** in one shared world frame plus **both wrist cameras** (`left_wrist` and `right_wrist`).
 
 ### Minimal File Set in `harness/src/rua_harness/real/<your_robot>/`
 
@@ -158,11 +161,14 @@ Replace the bracketed `[...]` fields and paste this into your AI coding agent in
 I want to adapt Fast-RUA to a new physical robot: [<ROBOT_NAME>, e.g. xarm7 / ur5e / piper / yam].
 
 ## Hardware Details
-- Arm & SDK/ROS interface: [<e.g. UFactory xArm7 via xArm-Python-SDK at 192.168.1.200, or ROS 2 MoveIt/topic interface>]
-- Gripper: [<e.g. parallel gripper, max opening 0.085 m, binary or continuous, TCP offset 0.17 m along flange +Z>]
+- Topology: [<single-arm | dual-arm (if dual-arm, provide T_world_base_left & T_world_base_right in one shared world frame)>]
+- Arm(s) & SDK/ROS interface: [<e.g. UFactory xArm7 via xArm-Python-SDK at 192.168.1.200, or dual-arm ALOHA/YAM via ROS 2>]
+- Gripper(s): [<e.g. parallel gripper, max opening 0.085 m, binary or continuous, TCP offset 0.17 m along flange +Z>]
 - Cameras:
-  - External: [<e.g. RealSense D435i serial XXX, RGB-D 640x480, calibrated T_base_camera in <path>]
-  - Wrist: [<e.g. RealSense D405 serial YYY, RGB-D 640x480, calibrated T_flange_camera in <path>, mounted normal/rotated 180 deg>]
+  - External / Head: [<e.g. RealSense D435i serial XXX, RGB-D 640x480, calibrated T_base_camera / T_world_camera in <path>]
+  - Wrist (single-arm) OR Left & Right Wrists (dual-arm — calibrate BOTH independently):
+    - [<single-arm: RealSense D405 serial YYY, calibrated T_flange_camera in <path>, mounted normal/rotated 180 deg>]
+    - [<dual-arm: left_wrist serial YYY (T_left_flange_camera) + right_wrist serial ZZZ (T_right_flange_camera)>]
 - Workspace & safety: table_z_m=[<e.g. 0.02>], safe XYZ box=[<x: 0.25..0.65, y: -0.35..0.35, z: 0.03..0.55>], max bring-up speed=0.08 m/s.
 
 ## Hard Constraints
