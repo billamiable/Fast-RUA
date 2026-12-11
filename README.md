@@ -12,6 +12,7 @@ Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"
 
 </div>
 
+<!--
 ## News
 
 - **[2026-12-10]** We released **Fast-RUA-SFT-Action-Reasoning**, a new simulation Action SFT dataset with concise reasoning before tool calls, on [Hugging Face](https://huggingface.co/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) and [ModelScope](https://www.modelscope.cn/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning).
@@ -21,6 +22,7 @@ Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"
 - **[2026-12-07]** We released **Fast-RUA-Qwen4-35B-A3B-SFT** on [Hugging Face](https://huggingface.co/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT) and [ModelScope](https://www.modelscope.cn/models/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT), with a higher RoboLab success rate and less than half the median inference latency of **Fast-RUA-27B-SFT**.
 - **[2026-12-05]** We open-sourced the full Fast-RUA training/inference codebase and released all 5 model checkpoints (**27B-RL**, **27B-Real**, **27B-SFT**, **9B-SFT**, **4B-SFT**) on [Hugging Face](https://huggingface.co/collections/Haodong082399/fast-rua-6b13c0b0edd1cd05b2ad2935) and [ModelScope](https://www.modelscope.cn/collections/haodong123/Fast-RUA).
 - **[2026-12-04]** Our [paper](https://arxiv.org/abs/2612.06021) and [project page](https://roboterax.github.io/Fast-RUA/) are now available.
+-->
 
 ## Overview
 
@@ -85,6 +87,16 @@ huggingface-cli download z-lab/Qwen3.8-27B-DFlash2 --local-dir ./checkpoints/Qwe
 modelscope download --model haodong123/Fast-RUA-27B-RL --local_dir ./checkpoints/Fast-RUA-27B-RL
 ```
 
+## Datasets
+
+| Dataset | Description | Hugging Face | ModelScope |
+| :--- | :--- | :--- | :--- |
+| **Fast-RUA-SFT-Action** | Action SFT data used in the paper | [Download](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) | [Download](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-Action) |
+| **Fast-RUA-SFT-Action-Reasoning** | Action SFT data with concise reasoning before tool calls | [Download](https://huggingface.co/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) | [Download](https://www.modelscope.cn/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) |
+| **Fast-RUA-SFT-VQA** | Teacher data for optional 50:50 VQA co-training | [Download](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA) | [Download](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-VQA) |
+
+See [`sft/README.md`](sft/README.md) for data preparation and training details.
+
 ## Installation
 
 Fast-RUA separates its runtimes cleanly into modular environments (using a PEAR-style `scripts/install.sh` pinned installer under a shared `WORK_DIR`, plus standalone benchmark setup scripts under `harness/scripts/setup/`):
@@ -109,12 +121,7 @@ See [`docs/getting_started/installation.md`](docs/getting_started/installation.m
 
 ### 1. SFT Training (`sft/`)
 
-Download an Action SFT dataset and extract its image shards into the dataset directory.
-
-- **Fast-RUA-SFT-Action**, the dataset used in the paper ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-Action) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-Action)).
-- **Fast-RUA-SFT-Action-Reasoning**, with concise reasoning before tool calls ([Hugging Face](https://huggingface.co/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning) | [ModelScope](https://www.modelscope.cn/datasets/zhide730/Fast-RUA-SFT-Action-Reasoning)).
-
-You can also prepare your own action dataset (`train.jsonl`, `val.jsonl`, `train.index.jsonl`). For optional 50:50 VQA co-training, download **Fast-RUA-SFT-VQA** ([Hugging Face](https://huggingface.co/datasets/Haodong082399/Fast-RUA-SFT-VQA) | [ModelScope](https://www.modelscope.cn/datasets/haodong123/Fast-RUA-SFT-VQA)). Use the commands below to launch DeepSpeed ZeRO-2 training.
+Choose an Action SFT dataset from [Datasets](#datasets) and extract its image shards into the dataset directory, or prepare your own (`train.jsonl`, `val.jsonl`, `train.index.jsonl`). For optional 50:50 VQA co-training, also download **Fast-RUA-SFT-VQA** from the same section.
 
 ```bash
 export MODEL_PATH=/path/to/Qwen3.8-27B
