@@ -167,7 +167,7 @@ TASK="Solve the equation on the whiteboard and write the answer." \
   bash examples/eval/eval_franka_real.sh
 ```
 
-For **split client/server deployment** (running vLLM + SAM3 on a separate GPU server via Mode B — omitting `MODEL_PATH` and connecting via `start_eval_server.sh` + `connect_remote_server.sh` or LAN IP), calibration, custom SFT simulation tasks in `Fast-RUA-27B-Real`, and the 7 real-world task skills, see [`docs/real_robot.md`](docs/real_robot.md).
+For **split client/server deployment** (running vLLM + SAM3 on a separate GPU server via Mode B — omitting `MODEL_PATH` and connecting via `start_eval_server.sh` + `connect_remote_server.sh` or LAN IP), calibration, custom SFT simulation tasks in `Fast-RUA-27B-Real`, and the 7 real-world task skills, see [`docs/real_robot.md`](docs/real_robot.md). To adapt Fast-RUA to **other physical robots** (camera calibration, starting with `4B`/`9B` on simple pick-and-place, and building an isolated harness adapter with an AI coding agent), see [`docs/real_robot_adaptation.md`](docs/real_robot_adaptation.md).
 
 ### 4. SFT Training (`sft/`)
 
