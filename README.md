@@ -119,7 +119,7 @@ See [`docs/getting_started/installation.md`](docs/getting_started/installation.m
 
 ### 1. LIBERO Evaluation
 
-Evaluate a checkpoint on LIBERO with one-click local serving (`examples/eval/eval_libero.sh`, defaults to DFlash2 speculative decoding; set `SPEC_METHOD=none` for standard vLLM) or multi-node Ray evaluation (`rl/scripts/eval_libero.sh`). Standard simulator environments installed in the Installation step (`harness/.venvs/bench-*` and `$WORK_DIR/envs/*`, or `harness/config/env.sh`) are auto-detected:
+Run a LIBERO episode with local serving ([configuration and multi-node evaluation](docs/getting_started/quickstart.md#libero-evaluation)):
 
 ```bash
 # One-click single-node evaluation via 3D rua_harness (add MODE=batch for full sweeps)
@@ -128,12 +128,6 @@ DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
 TASK=libero_spatial_t0 SEED=0 \
   bash examples/eval/eval_libero.sh
-
-# Or multi-node Ray evaluation across all four LIBERO suites
-MODEL=./checkpoints/Fast-RUA-27B-RL \
-WORK_DIR=/path/to/fast-rua-work \
-RUA_HARNESS_BENCH=libero \
-  bash rl/scripts/eval_libero.sh
 ```
 
 ### 2. RoboLab-120 & Multi-Simulator Evaluation

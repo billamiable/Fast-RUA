@@ -74,6 +74,25 @@ python3 serving/serve_dflash.py \
 
 ## Step 4: Benchmark & Real-Robot Evaluation (`harness/`)
 
+### LIBERO Evaluation
+
+Use [`examples/eval/eval_libero.sh`](../../examples/eval/eval_libero.sh) for one-click local serving and evaluation. It defaults to DFlash2 speculative decoding (`SPEC_METHOD=dflash`); set `SPEC_METHOD=none` for standard vLLM without a draft model. See the Local Serving section of the [installation guide](installation.md) for setup details.
+
+Simulator environments installed via `harness/scripts/setup/setup_*.sh` (`harness/.venvs/bench-*`) or `scripts/install.sh` (`$WORK_DIR/envs/*`) are auto-detected. Explicit environment variables take precedence over `harness/config/env.sh`, followed by default installation paths. Copy [`harness/config/env.example.sh`](../../harness/config/env.example.sh) to `harness/config/env.sh` to configure custom paths.
+
+For multi-node Ray evaluation across all four LIBERO suites, use [`rl/scripts/eval_libero.sh`](../../rl/scripts/eval_libero.sh):
+
+```bash
+MODEL=./checkpoints/Fast-RUA-27B-RL \
+WORK_DIR=/path/to/fast-rua-work \
+RUA_HARNESS_BENCH=libero \
+  bash rl/scripts/eval_libero.sh
+```
+
+See [`examples/eval/README.md`](../../examples/eval/README.md) for batch evaluation and other benchmarks, and [`rl/README.md`](../../rl/README.md) for cluster setup.
+
+### Manual Harness Execution
+
 Ensure SAM3 is running (`http://127.0.0.1:18300`) and optionally start the local capture gateway:
 
 ```bash
