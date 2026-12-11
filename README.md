@@ -73,8 +73,8 @@ All Fast-RUA checkpoints are released in standard Hugging Face `safetensors` for
 | **Fast-RUA-9B-SFT** | Qwen3.5-9B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-9B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-9B-SFT) | [haodong123/Fast-RUA-9B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-9B-SFT) |
 | **Fast-RUA-4B-SFT** | Qwen3.5-4B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-4B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-4B-SFT) | [haodong123/Fast-RUA-4B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-4B-SFT) |
 
-- **3D Perception Backbone**: [SAM3 (`facebook/sam3`)](https://huggingface.co/facebook/sam3) (required for `robot.find` / `robot.measure` in `harness/`).
-- **DFlash2 Draft Model** *(default for `<1 s` speculative decoding)*: [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2) (download locally and pass via `DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2`, or set `SPEC_METHOD=none` for standard vLLM without a draft model).
+- **3D Perception Backbone**
+- **DFlash2 Draft Model** 
 
 ```bash
 # Download from Hugging Face
