@@ -4,11 +4,11 @@
 
 Official repository for **["Fast-RUA: Post-Training a Real-Time Robot-Use Agent"](https://arxiv.org/abs/2612.06021)**.
 
-[![arXiv: 2612.06021](assets/badges/arxiv.svg)](https://arxiv.org/abs/2612.06021)
-[![Project Page](assets/badges/project-page.svg)](https://roboterax.github.io/Fast-RUA/)
-[![Hugging Face](assets/badges/huggingface.svg)](https://huggingface.co/collections/Haodong082399/fast-rua-6b13c0b0edd1cd05b2ad2935)
-[![ModelScope](assets/badges/modelscope.svg)](https://www.modelscope.cn/collections/haodong123/Fast-RUA)
-[![Fast-RUA WeChat groups](assets/badges/wechat.svg)](https://roboterax.github.io/Fast-RUA/join/)
+<a href="https://arxiv.org/abs/2612.06021"><img src="assets/badges/arxiv.svg" height="22" alt="arXiv: 2612.06021" /></a>
+<a href="https://roboterax.github.io/Fast-RUA/"><img src="assets/badges/project-page.svg" height="22" alt="Project Page" /></a>
+<a href="https://huggingface.co/collections/Haodong082399/fast-rua-6b13c0b0edd1cd05b2ad2935"><img src="assets/badges/huggingface.svg" height="22" alt="Hugging Face" /></a>
+<a href="https://www.modelscope.cn/collections/haodong123/Fast-RUA"><img src="assets/badges/modelscope.svg" height="22" alt="ModelScope" /></a>
+<a href="https://roboterax.github.io/Fast-RUA/join/"><img src="assets/badges/wechat.svg" height="22" alt="Fast-RUA WeChat groups" /></a>
 
 </div>
 
