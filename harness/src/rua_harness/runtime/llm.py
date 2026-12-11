@@ -126,6 +126,8 @@ class Gateway:
 
         Raises :class:`GatewayError` when the request cannot succeed (or time / retries ran out).
         """
+        from .profile_latency import mark
+
         payload = json.dumps(self.body(messages, tools), ensure_ascii=False).encode("utf-8")
         failures = 0
         limited = 0
@@ -141,6 +143,7 @@ class Gateway:
                 raise GatewayError("out of time before the model answered", "time")
             attempts += 1
             t0 = time.monotonic()
+            mark("model_submit", attempt=attempts)
             status, data, problem = self._post(payload, min(self.request_timeout_s, left))
             took = time.monotonic() - t0
             event = {"kind": "request", "attempt": attempts, "status": status, "seconds": round(took, 2),
@@ -153,6 +156,7 @@ class Gateway:
                 event.update(usage=usage, finish_reason=data["choices"][0].get("finish_reason"))
                 if "first_s" in data:  # streamed: when the first piece came (the model's thinking time)
                     event["first_s"] = data["first_s"]
+                mark("tool_generated", first_piece_s=data.get("first_s"), attempt=attempts)
                 self.log(event)
                 content = message.get("content")
                 return Reply(text=content if isinstance(content, str) else "",
@@ -313,6 +317,7 @@ class _Pieces:
         self.finish: str | None = None
         self.usage: dict[str, Any] | None = None
         self.first_s: float | None = None
+        self.saw_output = False
 
     def add(self, data: str) -> tuple[int, Any, str] | None:
         """Take one event; returns the failure when the event reports one or cannot be read."""
@@ -331,6 +336,14 @@ class _Pieces:
             if (choice.get("index") or 0) != 0:
                 continue
             delta = choice.get("delta") or {}
+            if not self.saw_output and (
+                delta.get("content") or delta.get("reasoning_content") or delta.get("reasoning")
+                or any((piece.get("function") or {}).get("arguments") for piece in delta.get("tool_calls") or ())
+            ):
+                from .profile_latency import mark
+
+                mark("model_first_output")
+                self.saw_output = True
             if isinstance(delta.get("content"), str):
                 self.text.append(delta["content"])
             thought = delta.get("reasoning_content") or delta.get("reasoning")

@@ -230,6 +230,9 @@ class ArmHost:
             raise CallFailed("RobotError", f"robot has no '{name}'")
         method = getattr(self, "_" + name)
         self.dropped = False
+        from ..runtime.profile_latency import mark
+
+        mark("robot_call_start", name=name)
         try:
             out = method(*args, **kwargs)
         except RR.NotFound as exc:
@@ -243,6 +246,8 @@ class ArmHost:
             if "argument" in str(exc):
                 raise CallFailed("TypeError", f"robot.{name}: {exc}") from None
             raise
+        finally:
+            mark("robot_call_end", name=name)
         if self.session.over:
             raise Stop(self.session.over_reason())
         if self.dropped and self.stop_on_drop:
@@ -251,7 +256,11 @@ class ArmHost:
         return out
 
     def _call(self, op: str, **args) -> dict:
+        from ..runtime.profile_latency import mark
+
+        mark("sim_call_start", op=op)
         reply = self.session.call(op, **args)
+        mark("sim_call_end", op=op)
         if reply.get("proprio") is not None:
             self.proprio = reply["proprio"]
         rows = reply.get("log")
@@ -282,8 +291,12 @@ class ArmHost:
         pose[:3, :3] = rotation_of(*angles)
         pose[:3, 3] = p
         v = speed_of(speed)
+        from ..runtime.profile_latency import mark
+
+        mark("pose_candidate", position_m=p.tolist(), rotation=pose[:3, :3].tolist(), dry_run=bool(dry_run))
         res = self._call("goto", pose=pose, grip=opening, dry_run=bool(dry_run), speed=v)["result"]
         move = self._move(res, p, angles, bool(dry_run))
+        mark("pose_result", moved=bool(res.get("moved")), reached=move.reached, dry_run=bool(dry_run))
         self.log({"kind": "goto", "target": p, "angles": angles, "grip": opening, "speed": v,
                   "dry_run": bool(dry_run), "result": brief(res)})
         if res.get("moved"):

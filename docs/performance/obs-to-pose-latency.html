@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast-RUA 单卡观测到执行延迟</title><style>
+:root{color-scheme:light;--ink:#172520;--muted:#486056;--edge:#cfdfd8;--wash:#f0f7f4;--accent:#10634c}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:16px/1.65 system-ui,sans-serif}
+main{max-width:1060px;padding:42px 24px 72px;margin:auto}h1{font-size:clamp(28px,5vw,46px);line-height:1.2;margin:0 0 14px}h2{margin-top:2.2em;line-height:1.3}h3{margin-bottom:0}p{margin:0 0 1em}
+a{color:var(--accent)}.lead{color:var(--muted);max-width:78ch}.note{background:var(--wash);padding:14px 18px;border-left:4px solid var(--accent)}
+.table{overflow:auto;margin:1em 0 1.5em}table{border-collapse:collapse;width:100%;min-width:430px;text-align:left}
+caption{text-align:left;color:var(--muted);margin-bottom:.45em}td,th{padding:8px 12px;border-bottom:1px solid var(--edge);vertical-align:top}
+thead, tr.module{background:var(--wash)}th[scope=row]{font-weight:500}tr.module th{font-weight:700}
+.child th{padding-left:26px;color:var(--muted)}
+.subtotal th{color:var(--ink)}
+.nested th{padding-left:48px}
+.included-label{display:inline-block;margin-right:.45em;padding:0 .35em;border:1px solid var(--edge);border-radius:4px;font-size:.78em;white-space:nowrap}
+td{font-variant-numeric:tabular-nums}
+.cell-note{display:block;color:var(--muted);font-size:.8em;line-height:1.4;margin-top:.2em}
+code,pre{font-family:ui-monospace,monospace;font-size:.9em}details{border-bottom:1px solid var(--edge);padding:.75em 0}
+summary{cursor:pointer;font-weight:650}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media print{main{padding:0;max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+</style></head><body><main>
+<h1>Fast-RUA 单卡观测到执行延迟</h1>
+<p class="lead">一张 H20，TP=1，单闭环，LIBERO Spatial task 0。计时从 agent 收到首组真实相机图像开始，到首个可执行末端目标、首条仿真控制指令和动作完成，模型加载与环境冷启动另行说明。</p>
+<p class="note"><strong>图像到首个可执行 pose 的中位数为 6.488 秒。</strong> 三局均先测量再生成运动程序。首轮收到完整调用的中位数是 4.197 秒，运动所在轮的完整调用收到后，约 0.092 秒形成有效 pose。布局 1 从第一轮完整回复到有效 pose 用了 2.267 秒，其中包含 Python 感知和第二轮模型。18 次完整响应的中位数是 1.691 秒，这组 H20 测试中没有低于 1 秒的响应。</p><p>PEAR 同三组布局的中位数是 108.896 秒，观测到 pose 的时间约为 Fast-RUA 的 16.8 倍。PEAR 的前三个首轮输出为 1,744–3,956 token，Fast-RUA 各首轮均为 70 个 token。两边的 checkpoint、推理设置和工具接口同时变化，倍率表征这次配置下的整条链路。</p>
+<p>Fast-RUA 三局都完成任务。PEAR 以每局最多六轮用于剖析，比较表仅判断首个动作是否到位。另见 <a href="https://github.com/billamiable/pear/blob/main/docs/performance/obs-to-pose-latency.html">PEAR 单独报告</a>。</p>
+<p>PEAR 的布局 0、1 各跑完六个诊断轮次。布局 2 完成五次动作后，结束了仍在生成的额外一轮。三个布局的首动作和后续图像均已完整采集，表中首动作指标取自这些完整样本。</p>
+<h2>端到端结果</h2>
+<p><strong>任务参考（LIBERO Spatial task 0）</strong>：拿起盘子和小烤碗（ramekin）之间的黑碗，放到盘子上。首个可执行 pose 对应夹爪靠近待抓黑碗的动作。</p>
+<p class="note">两边均使用 <strong>BF16</strong> 权重。Fast-RUA 开启 DFlash2 推测解码，关闭 thinking。PEAR 开启 <code>xhigh</code> thinking。</p>
+<p class="note">Fast-RUA 延迟数据实测于 <code>652562b</code> 加本提交中的计时插桩。报告随后 rebase 到上游 <code>293c7e1</code>。代码核对显示，上游更新主要涉及文档、启动环境自动检测、缺失模型提示和真机适配。实测显式指定 LIBERO 环境，所用的仿真与推理解码逻辑没有变化，因此这次 rebase 不影响原始测量结果及其适用范围。数据沿用原实验，rebase 后未重新测速。</p>
+<div class="table"><table><caption>首个真实执行动作的延迟，单位秒</caption><thead><tr><th scope="col">指标</th><th scope="col">Fast-RUA</th><th scope="col">PEAR</th></tr></thead><tbody><tr class="module"><th scope="row">观测 → 首个可执行末端 pose</th><td>6.488（n=3）</td><td>108.896（n=3）</td></tr><tr class="module"><th scope="row">观测 → 首条原生控制指令</th><td>6.501（n=3）</td><td>108.898（n=3）</td></tr><tr class="module"><th scope="row">观测 → 首次运动结束</th><td>6.996（n=3）</td><td>109.213（n=3）</td></tr><tr class="module"><th scope="row">观测 → 可关联的下一帧</th><td>7.947（n=3）</td><td>110.080（n=3）</td></tr></tbody></table></div>
+<h2>分层耗时</h2>
+<p>以「收到图像 → 首个可执行 pose」排序，取中位的布局 1。各阶段按实际执行顺序排列，表内数字为阶段用时。缩进表示包含关系。主阶段含工具间的调度与传递开销，子项可留有未单列的间隔。</p>
+<p class="note"><strong>先看完整回复。</strong> Fast-RUA 的「首个输出」是客户端收到第一段有效内容，计时可能含 HTTP 传输和工具解析缓冲。PEAR 用 vLLM 内部的首 token 打点。横向比较一轮等待时，看「提交 → 完整工具调用」。看机器人多久拿到可执行位姿时，用「观测 → pose」，其中 Fast-RUA 也计入感知工具和第二轮推理。</p>
+<div class="table"><table><caption>布局 1 按实际执行顺序展开，单位秒</caption><thead><tr><th scope="col">阶段</th><th scope="col">Fast-RUA · 布局 1</th><th scope="col">PEAR · 布局 1</th></tr></thead><tbody>
+<tr class="module"><th scope="row">观测 → 首轮完整响应</th><td>4.221</td><td>104.303</td></tr>
+<tr class="child"><th scope="row">观测准备 → 提交请求</th><td>0.023</td><td>0.077</td></tr>
+<tr class="child"><th scope="row">提交 → 完整工具调用</th><td>4.197</td><td>104.226</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>提交 → 首个输出</th><td>3.925<small class="cell-note">客户端收到首段内容</small></td><td>0.660<small class="cell-note">vLLM 生成首 token</small></td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>首个输出 → 完整工具调用</th><td>0.272<small class="cell-note">关闭 thinking，首轮共 70 token</small></td><td>103.567<small class="cell-note">xhigh，首轮共 2,687 token（思考 2,629）</small></td></tr>
+<tr class="module"><th scope="row">首轮完整响应 → 可执行 pose</th><td>2.267</td><td>4.593</td></tr>
+<tr class="child"><th scope="row">首轮工具调用解析</th><td>&lt;0.001</td><td>0.013</td></tr>
+<tr class="child"><th scope="row">第一轮 Python 感知</th><td>0.478</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>task</th><td>&lt;0.001</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>find</th><td>0.177</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>第一次 measure（盘子 · 放置目标）</th><td>0.279</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>第一次 look，图像进入第二轮</th><td>0.010</td><td>—</td></tr>
+<tr class="child"><th scope="row">感知结束 → 提交第二轮</th><td>&lt;0.001</td><td>—</td></tr>
+<tr class="child"><th scope="row">提交第二轮 → 完整工具调用</th><td>1.696</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>第二轮提交 → 首个输出</th><td>1.200</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>首个输出 → 第二轮完整工具调用</th><td>0.496</td><td>—</td></tr>
+<tr class="child"><th scope="row">第二轮工具调用解析</th><td>&lt;0.001</td><td>—</td></tr>
+<tr class="child"><th scope="row">第二轮 Python 开始 → pose</th><td>0.091</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>第二次 measure（选中的黑碗 · 抓取目标）</th><td>0.085</td><td>—</td></tr>
+<tr class="child nested"><th scope="row"><span class="included-label">包含</span>进入 goto → 形成目标 pose</th><td>&lt;0.001</td><td>—</td></tr>
+<tr class="child"><th scope="row">场景打开／复位</th><td>—</td><td>4.577<small class="cell-note">为省内存重开同一场景，场景常驻时可省略</small></td></tr>
+<tr class="child"><th scope="row">历史重放处理（本轮 0 步）</th><td>—</td><td>&lt;0.001</td></tr>
+<tr class="child"><th scope="row">目标位姿换算</th><td>—</td><td>&lt;0.001</td></tr>
+<tr class="module"><th scope="row">观测 → pose 小计</th><td>6.488</td><td>108.896</td></tr>
+<tr class="module"><th scope="row">目标 pose → 首条原生控制指令</th><td>0.013</td><td>0.002</td></tr>
+<tr class="child"><th scope="row">可达性检查与路径规划</th><td>0.010</td><td>—</td></tr>
+<tr class="module"><th scope="row">首条控制指令 → 本次运动结束</th><td>0.495</td><td>0.316</td></tr>
+<tr class="module"><th scope="row">运动结束 → 可关联的下一帧</th><td>0.951</td><td>0.867</td></tr>
+<tr class="child"><th scope="row">运动后的 measure（渲染 RGB-D 并复测黑碗）</th><td>0.936</td><td>—</td></tr>
+<tr class="child"><th scope="row">进入 look → 图像附入模型上下文</th><td>0.001<small class="cell-note">复用 measure 时渲染的图像</small></td><td>—</td></tr>
+<tr class="child"><th scope="row">仿真重新渲染</th><td>—</td><td>0.369</td></tr>
+<tr class="child"><th scope="row">渲染结束 → 场景关闭</th><td>—</td><td>0.324</td></tr>
+<tr class="child"><th scope="row">场景关闭 → 收到下一帧</th><td>—</td><td>0.173</td></tr>
+<tr class="module"><th scope="row">观测 → 下一帧合计</th><td>7.947</td><td>110.080</td></tr>
+</tbody></table></div>
+<h2>逐局测量</h2>
+<div class="table"><table><caption>Fast-RUA 首次动作逐局取样，单位秒</caption><thead><tr><th scope="col">布局</th><th scope="col">到 pose</th><th scope="col">到首条控制</th><th scope="col">到运动结束</th><th scope="col">到下一帧</th><th scope="col">模型轮次</th><th scope="col">首轮输出 token</th><th scope="col">首轮思考 token</th><th scope="col">仿真步数</th><th scope="col">控制结果</th></tr></thead><tbody><tr class="module"><th scope="row">布局 0</th><td>7.465</td><td>7.482</td><td>7.994</td><td>8.981</td><td>2</td><td>70</td><td>0</td><td>39</td><td>到位</td></tr><tr class="module"><th scope="row">布局 1</th><td>6.488</td><td>6.501</td><td>6.996</td><td>7.947</td><td>2</td><td>70</td><td>0</td><td>38</td><td>到位</td></tr><tr class="module"><th scope="row">布局 2</th><td>3.843</td><td>3.862</td><td>4.283</td><td>5.205</td><td>2</td><td>70</td><td>0</td><td>34</td><td>到位</td></tr></tbody></table></div><div class="table"><table><caption>Fast-RUA 首个 pose 前的感知工具与模型轮次</caption><thead><tr><th scope="col">布局</th><th scope="col">find</th><th scope="col">measure</th><th scope="col">look</th><th scope="col">to_world</th><th scope="col">模型请求合计 / s</th></tr></thead><tbody><tr class="child"><th scope="row">布局 0</th><td>1 次 / 0.217 s</td><td>2 次 / 0.478 s</td><td>1 次 / 0.012 s</td><td>0 次 / 0.000 s</td><td>6.711</td></tr><tr class="child"><th scope="row">布局 1</th><td>1 次 / 0.177 s</td><td>2 次 / 0.364 s</td><td>1 次 / 0.010 s</td><td>0 次 / 0.000 s</td><td>5.894</td></tr><tr class="child"><th scope="row">布局 2</th><td>1 次 / 0.189 s</td><td>2 次 / 0.383 s</td><td>1 次 / 0.015 s</td><td>0 次 / 0.000 s</td><td>3.201</td></tr></tbody></table></div><p>Fast-RUA 记录到 18 次完整模型响应，提交到响应的中位数为 1.691 秒，其中 0 次低于 1 秒。这个口径覆盖有响应的请求。</p><div class="table"><table><caption>PEAR 首次动作逐局取样，单位秒</caption><thead><tr><th scope="col">布局</th><th scope="col">到 pose</th><th scope="col">到首条控制</th><th scope="col">到运动结束</th><th scope="col">到下一帧</th><th scope="col">模型轮次</th><th scope="col">首轮输出 token</th><th scope="col">首轮思考 token</th><th scope="col">仿真步数</th><th scope="col">控制结果</th></tr></thead><tbody><tr class="module"><th scope="row">布局 0</th><td>78.849</td><td>78.850</td><td>79.120</td><td>79.925</td><td>1</td><td>1744</td><td>1686</td><td>11</td><td>到位</td></tr><tr class="module"><th scope="row">布局 1</th><td>108.896</td><td>108.898</td><td>109.213</td><td>110.080</td><td>1</td><td>2687</td><td>2629</td><td>14</td><td>到位</td></tr><tr class="module"><th scope="row">布局 2</th><td>160.592</td><td>160.593</td><td>160.863</td><td>161.613</td><td>1</td><td>3956</td><td>3898</td><td>13</td><td>到位</td></tr></tbody></table></div>
+<h2>测量边界与环境</h2>
+<ul>
+<li>首个可执行目标以实际进入仿真控制为准。Fast-RUA 排除 dry run 和被拒动作，时间回溯到生成该有效命令的末端位姿时刻。PEAR 在控制器把增量变成绝对位置和四元数时记录目标。</li>
+<li>Fast-RUA 的首轮返回可能只是感知代码。提前结束计时会漏掉 Python、分割、几何、额外模型轮次。其 <a href="https://arxiv.org/html/2612.06021#S4.SS2">论文 §4.2</a> 用提交观测至完整调用衡量单轮延迟。</li>
+<li>两边使用同一 H20 串行运行，并用 CPU Mesa/llvmpipe 渲染。Fast-RUA 的 SAM3 与推理共享同一 H20，工具时间包含真实感知调用。两条策略保留各自原生提示、观测内容与控制逻辑。</li>
+<li>两套 LIBERO 安装中，任务 BDDL 的 SHA-256 一致，布局 0–2 的初始状态数组也完全一致。任务文案、相机观测和复位细节由各自 harness 生成，结果反映两套系统的原生链路。</li>
+<li><strong>PEAR 的场景打开／复位。</strong> 这套 LIBERO 实现在返回观测后会关闭 MuJoCo 场景和渲染器，以减少推理等待期间的内存占用。模型首轮回复收全时已给出末端位姿增量。控制器执行前重新创建场景、恢复同一初始状态，再重放已执行的底层动作。布局 1 的首个动作没有历史动作需要重放，表中的 4.577 秒来自同一局的场景重开和复位。Fast-RUA 在同一局内保留场景。</li>
+<li><strong>场景常驻时的延迟口径。</strong> PEAR 的观测到 pose 实测为 108.896 秒，包含场景重开的 4.577 秒。单场景连续执行时，可以让场景保持打开，省去这项为节省内存而引入的重开开销。按本次数据扣除 4.577 秒后约为 104.3 秒，属于场景常驻的估算值。只看模型完整输出动作时，使用「提交 → 完整工具调用」的 104.226 秒。</li>
+<li>Fast-RUA 需要显式请求后续图片，随后若有另一段运动先发生，该帧无法单独归到首次运动。表中缺失值保留为空。运动结束指控制器完成或停止，控制结果另列。抽样规模用于耗时剖析。</li>
+</ul>
+<details open><summary>Fast-RUA 运行配置</summary>
+<ul>
+<li>代码基线 <code>652562b</code>，checkpoint <code>Haodong082399/Fast-RUA-27B-RL@5b1079a212fe</code>，draft <code>incoai/Qwen3.8-27B-DFlash2@015e795645c7</code>。BF16，non-thinking，DFlash2 每步最多 7 个 draft token，TP=1，最大上下文 32,768，并发序列上限 1，温度 0。</li>
+<li>vLLM 0.32.0 / CUDA 12.9，驱动 560.35.03。首轮启动缺少 PATH 中的 Ninja，随后补齐 Ninja、CUDA 12.6 编译工具，设置 <code>VLLM_USE_FLASHINFER_SAMPLER=0</code>，保留 DFlash2 的 CUDA graph 和 prefix cache。首次编译及服务启动均在测量起点之前。</li>
+<li>vLLM 报告主模型与 draft 加载用 54.77 GiB，随后分配 KV cache。三局期间 NVML 每 2 秒取样，设备显存峰值为 86,291 MiB（84.27 GiB）。SAM3 在同一 H20 上运行，服务启动后报告进程显存约 2,996 MB。推测解码计数采到了 2,513 个 proposal token、1,353 个接受 token，确认真实请求触发了草稿生成和验证。</li>
+<li>SAM3 使用校验过的公开镜像 <code>1038lab/sam3@f055b060a4de</code>，<code>sam3.pt</code> SHA-256 为 <code>9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e</code>。仿真走 <code>libero</code> harness profile 与它自带的 LIBERO-PRO 环境，原生 512×512 双视角，显式开启 depth 和流式响应。</li>
+</ul>
+<pre><code>VLLM_USE_FLASHINFER_SAMPLER=0 CUDA_VISIBLE_DEVICES=0 TP_SIZE=1 MAX_MODEL_LEN=32768 MAX_NUM_SEQS=1 \
+  MAX_NUM_BATCHED_TOKENS=4096 MAX_IMAGES=24 GPU_MEM_UTIL=0.85 SPEC_METHOD=dflash \
+  MODEL_PATH="$FAST_RUA_WEIGHTS" DRAFT_MODEL="$DFLASH2_WEIGHTS" \
+  bash serving/serve_vllm.sh
+
+CUDA_VISIBLE_DEVICES=0 python harness/services/sam3_server.py \
+  --checkpoint "$SAM3_WEIGHTS" --cache-images 24
+
+# 用已有 vLLM 和 SAM3 服务，渲染环境文件指向 CPU Mesa。
+POSE_LATENCY_LOG=fast-seed-0.jsonl python -m rua_harness.benches.run \
+  --bench libero --task libero_spatial_t0 --seed 0 --profile libero \
+  --python "$LIBERO_PYTHON" --env-file "$LIBERO_ENV" --out fast-seed-0 \
+  --set api=openai --set api_base="$VLLM_API" --set model=fast-rua-qwen27b \
+  --set stream=true --set responses=false --set reasoning_effort= \
+  --set sam3_url="$SAM3_URL" --set depth=true --set max_turns=20 \
+  --set budget_s=1000 --set images_max=20 --set images_low=14</code></pre>
+<p>设 <code>PYTHONPATH=harness/src</code>，用布局编号 0、1、2 各跑一次。对两套 trace 运行 <a href="../../scripts/profile/summarize_pose_latency.py"><code>scripts/profile/summarize_pose_latency.py</code></a> 得到逐局 JSON 汇总。</p>
+</details><details><summary>只执行 3 cm 相对位移的仿真探针</summary>
+<p>布局 0 中，两套控制器分别从各自初始末端位置向上移动 3 cm 并保持原生的初始方向。Fast-RUA 用 <code>robot.goto(by=(0,0,0.03))</code>，PEAR 用 <code>arm.z=3</code> 的增量命令。两次均到位。Fast-RUA 从首条控制指令到运动结束为 0.168 秒、10 步，PEAR 为 0.132 秒、5 步。这个探针没有模型推理，动作长度匹配，目标坐标和控制器实现仍沿用各自栈。</p></details>
+</main></body></html>

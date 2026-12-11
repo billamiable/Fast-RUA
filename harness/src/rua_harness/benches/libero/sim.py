@@ -213,6 +213,9 @@ class LiberoSim:
         Returns False once the episode is over."""
         if self.over:
             return False
+        from ...runtime.profile_latency import mark
+
+        mark("control", step=self.steps)
         self.env.step(np.asarray(action, dtype=np.float64))
         self.steps += 1
         if bool(self.env.check_success()):

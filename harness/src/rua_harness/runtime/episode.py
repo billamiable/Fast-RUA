@@ -184,6 +184,8 @@ class Episode:
             self._wrap_up()
 
     def _setup(self) -> None:
+        from .profile_latency import mark
+
         session, s = self.session, self.s
         session.open(s, self.rec, self._attach)
         self.t_agent = time.monotonic()
@@ -219,14 +221,18 @@ class Episode:
         text, self.used = session.card(s)
         text += (f"\nYou have up to {s.max_turns} replies and {s.budget_s / 60:.0f} minutes for this episode; "
                  f"{session.timing_note()}\n")
+        frames = session.start_pictures()
+        mark("observation_received", turn=0, images=len(frames))
         pictures = [self._keep(self.conv.picture(image, f"{cam} at the start", pinned=True, kind=f"start_{cam}"))
-                    for cam, image in session.start_pictures()]
+                    for cam, image in frames]
         self.conv.user(text, pictures)
         self.rec.write_text("prompt.md", self.conv.messages[0]["content"] + "\n\n" + text)
         self.rec.event({"kind": "start", "settings": self._settings_record(), "card": self.used,
                         "perception": session.perception})
 
     def _loop(self) -> None:
+        from .profile_latency import mark
+
         s = self.s
         nudges = s.nudges
         private_terminal_feedback = self.session.private_terminal_feedback
@@ -245,6 +251,7 @@ class Episode:
                 self.rec.event({"kind": "pictures_dropped", "numbers": dropped, "total": self.conv.dropped,
                                 "thinking_cleared": self.conv.thinking_cleared})
             try:
+                mark("turn_start", turn=self.turns + 1)
                 reply = self.gateway.ask(self.conv.wire(), self.tools, deadline=self.deadline,
                                          stop=lambda: self.session.over)
             except GatewayError as exc:
@@ -256,6 +263,7 @@ class Episode:
             for k in self.tokens:
                 self.tokens[k] += reply.usage.get(k, 0)
             calls = [self._normalise(c, i) for i, c in enumerate(reply.calls)]
+            mark("tool_parsed", turn=self.turns, calls=len(calls), usage=reply.usage)
             self.conv.assistant(reply.text, calls, reply.raw_message.get("_blocks"),
                                 reply.reasoning if self.s.history_reasoning and self.s.api == "openai" else None)
             self.rec.event({"kind": "reply", "turn": self.turns, "text": reply.text,
@@ -275,7 +283,9 @@ class Episode:
                 if private_terminal_feedback and call["function"]["name"] != "python":
                     self.conv.tool(call["id"], self.session.nudge_text())
                     continue
+                mark("python_start" if call["function"]["name"] == "python" else "tool_start", turn=self.turns)
                 answer = self._answer(call)
+                mark("python_end" if call["function"]["name"] == "python" else "tool_end", turn=self.turns)
                 if private_terminal_feedback and self.session.over:
                     self.turn_pictures = []
                     self.end = "episode_over"
@@ -372,6 +382,9 @@ class Episode:
         return self.session.over_text()
 
     def _attach(self, kind: str, image: np.ndarray, caption: str) -> None:
+        from .profile_latency import mark
+
+        mark("image_attached", turn=self.turns, kind=kind)
         self.turn_pictures.append(self._keep(self.conv.picture(image, caption, kind=kind)))
 
     def _keep(self, pic):

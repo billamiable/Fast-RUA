@@ -212,7 +212,10 @@ class ArmServer:
                        "robot.home() first: it bends the elbow back"}
 
     def op_goto(self, pose, grip=None, dry_run: bool = False, check: bool = True, speed=None) -> dict:
+        from ..runtime.profile_latency import mark
+
         tool = np.asarray(pose, float)
+        mark("motion_plan_start", dry_run=dry_run)
         verdict = self._stretched_now() or (self._check(tool) if check else {"ok": True})
         if not verdict["ok"] and "progress" in verdict and not verdict.get("stretched") and self._from_home(tool):
             verdict.update(from_home=True, why=verdict["why"].removesuffix(self.reach_where) + self.home_where)
@@ -227,9 +230,11 @@ class ArmServer:
             return self._reply({"moved": False, "dry_run": bool(dry_run), "reach": verdict})
         if self.sim.over:
             return self._reply({"moved": False, "reach": verdict, "over": True})
+        mark("motion_plan_end")
         if grip is not None:
             self.robot.set_grip(float(grip))
         result = self.robot.follow(path, start)
+        mark("motion_end", reached=bool(result.get("reached")))
         return self._reply({"moved": True, "reach": verdict, **result, "at_limit": self.at_limit()})
 
     def op_arc(self, center, axis, angle, grip=None, dry_run: bool = False, speed=None) -> dict:
