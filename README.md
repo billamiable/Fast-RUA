@@ -68,12 +68,12 @@ All Fast-RUA checkpoints are released in standard Hugging Face `safetensors` for
 
 | Model | Backbone | Training Stage | Hugging Face | ModelScope |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fast-RUA-27B-RL** *(Recommended — Sim)* | Qwen3.8-27B | SFT + Online GRPO RL (LIBERO, 44 updates) | [Haodong082399/Fast-RUA-27B-RL](https://huggingface.co/Haodong082399/Fast-RUA-27B-RL) | [haodong123/Fast-RUA-27B-RL](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-RL) |
-| **Fast-RUA-27B-Real** *(Recommended — Real FR3)* | Qwen3.8-27B | SFT + Custom Simulation Environments (for real FR3) | [Haodong082399/Fast-RUA-27B-Real](https://huggingface.co/Haodong082399/Fast-RUA-27B-Real) | [haodong123/Fast-RUA-27B-Real](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-Real) |
-| **Fast-RUA-27B-SFT** | Qwen3.8-27B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-27B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-27B-SFT) | [haodong123/Fast-RUA-27B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-SFT) |
-| **Fast-RUA-Qwen4-35B-A3B-SFT** | Qwen4-35B-A3B | Concise SFT + 50:50 VQA Co-Training | [zhide730/Fast-RUA-Qwen4-35B-A3B-SFT](https://huggingface.co/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT) | [zhide730/Fast-RUA-Qwen4-35B-A3B-SFT](https://www.modelscope.cn/models/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT) |
-| **Fast-RUA-9B-SFT** | Qwen3.5-9B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-9B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-9B-SFT) | [haodong123/Fast-RUA-9B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-9B-SFT) |
-| **Fast-RUA-4B-SFT** | Qwen3.5-4B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-4B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-4B-SFT) | [haodong123/Fast-RUA-4B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-4B-SFT) |
+| **Fast-RUA-27B-RL** *(Recommended — Sim)* | Qwen3.8-27B | SFT + Online GRPO RL (LIBERO, 44 updates) | [Download](https://huggingface.co/Haodong082399/Fast-RUA-27B-RL) | [Download](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-RL) |
+| **Fast-RUA-27B-Real** *(Recommended — Real FR3)* | Qwen3.8-27B | SFT + Custom Simulation Environments (for real FR3) | [Download](https://huggingface.co/Haodong082399/Fast-RUA-27B-Real) | [Download](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-Real) |
+| **Fast-RUA-27B-SFT** | Qwen3.8-27B | Concise SFT + 50:50 VQA Co-Training | [Download](https://huggingface.co/Haodong082399/Fast-RUA-27B-SFT) | [Download](https://www.modelscope.cn/models/haodong123/Fast-RUA-27B-SFT) |
+| **Fast-RUA-Qwen4-35B-A3B-SFT** | Qwen4-35B-A3B | Concise SFT + 50:50 VQA Co-Training | [Download](https://huggingface.co/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT) | [Download](https://www.modelscope.cn/models/zhide730/Fast-RUA-Qwen4-35B-A3B-SFT) |
+| **Fast-RUA-9B-SFT** | Qwen3.5-9B | Concise SFT + 50:50 VQA Co-Training | [Download](https://huggingface.co/Haodong082399/Fast-RUA-9B-SFT) | [Download](https://www.modelscope.cn/models/haodong123/Fast-RUA-9B-SFT) |
+| **Fast-RUA-4B-SFT** | Qwen3.5-4B | Concise SFT + 50:50 VQA Co-Training | [Download](https://huggingface.co/Haodong082399/Fast-RUA-4B-SFT) | [Download](https://www.modelscope.cn/models/haodong123/Fast-RUA-4B-SFT) |
 
 - **3D Perception Backbone**: [SAM3 (`facebook/sam3`)](https://huggingface.co/facebook/sam3)
 - **DFlash2 Draft Model**: [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2)
