@@ -170,7 +170,7 @@ TASK="Solve the equation on the whiteboard and write the answer." \
 
 See the [deployment guide](docs/real_robot.md) for remote serving and task skills, or the [adaptation guide](docs/real_robot_adaptation.md) for other single- or dual-arm robots.
 
-### 4. SFT Training on Teacher Trajectories
+### 4. SFT Training on Teacher Trajectories (`sft/`)
 
 Choose an Action SFT dataset from [Datasets](#datasets) and extract its image shards into the dataset directory, or prepare your own (`train.jsonl`, `val.jsonl`, `train.index.jsonl`). For optional 50:50 VQA co-training, also download **Fast-RUA-SFT-VQA** from the same section.
 
@@ -192,7 +192,7 @@ bash sft/scripts/run_sft_qwen35.sh 4B   # or: 9B
 
 See [`sft/README.md`](sft/README.md) for dataset formatting, VQA teacher preparation, and 4B/9B/27B training details.
 
-### 5. Online RL Training on LIBERO
+### 5. Online RL Training on LIBERO (`rl/`)
 
 Start the [SAM3](https://github.com/facebookresearch/sam3) 3D perception service ([checkpoint](https://huggingface.co/facebook/sam3)) and launch online GRPO RL across all four [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) suites:
 
