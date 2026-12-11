@@ -91,6 +91,22 @@ RUA_HARNESS_BENCH=libero \
 
 See [`examples/eval/README.md`](../../examples/eval/README.md) for batch evaluation and other benchmarks, and [`rl/README.md`](../../rl/README.md) for cluster setup.
 
+### RoboLab-120 Evaluation
+
+[`examples/eval/eval_robolab.sh`](../../examples/eval/eval_robolab.sh) evaluates zero-shot transfer on held-out **[RoboLab-120](https://github.com/NVlabs/RoboLab)**. It uses the official `WRIST_LEFT` camera layout, 180-degree rotated wrist RGB-D, and native tabletop height, and auto-detects `$WORK_DIR/envs/robolab/bin/python`. Pass `CAMERA_LAYOUT=fr3 PROMPT_VARIANT=fr3` for FR3-aligned viewpoints.
+
+The README example runs one episode. For the full 240-episode sweep, add `MODE=batch SEEDS="0,1" MAX_RUNNING=8` to the same command. See the [evaluation examples](../../examples/eval/README.md) for the complete invocation and remote-serving options.
+
+### Other Simulation Benchmarks
+
+| Benchmark | Launcher | Configuration |
+| :--- | :--- | :--- |
+| RoboTwin 2.0 | [`eval_robotwin.sh`](../../examples/eval/eval_robotwin.sh) | `TASK_CONFIG=demo_randomized` (default) or `demo_clean` |
+| RoboCasa | [`eval_robocasa.sh`](../../examples/eval/eval_robocasa.sh) | Select `SPLIT`, `TASK`, and `SEED` |
+| RoboDojo | [`eval_robodojo.sh`](../../examples/eval/eval_robodojo.sh) | Select `TASK`, `SEED`, and `LAYOUTS` |
+
+All three support one-click local serving. See [`examples/eval/README.md`](../../examples/eval/README.md) for runnable commands and batch options.
+
 ### Manual Harness Execution
 
 Ensure SAM3 is running (`http://127.0.0.1:18300`) and optionally start the local capture gateway:

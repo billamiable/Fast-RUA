@@ -73,8 +73,8 @@ All Fast-RUA checkpoints are released in standard Hugging Face `safetensors` for
 | **Fast-RUA-9B-SFT** | Qwen3.5-9B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-9B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-9B-SFT) | [haodong123/Fast-RUA-9B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-9B-SFT) |
 | **Fast-RUA-4B-SFT** | Qwen3.5-4B | Concise SFT + 50:50 VQA Co-Training | [Haodong082399/Fast-RUA-4B-SFT](https://huggingface.co/Haodong082399/Fast-RUA-4B-SFT) | [haodong123/Fast-RUA-4B-SFT](https://www.modelscope.cn/models/haodong123/Fast-RUA-4B-SFT) |
 
-- **3D Perception Backbone**
-- **DFlash2 Draft Model** 
+- **3D Perception Backbone**: [SAM3 (`facebook/sam3`)](https://huggingface.co/facebook/sam3)
+- **DFlash2 Draft Model**: [`z-lab/Qwen3.8-27B-DFlash2`](https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2)
 
 ```bash
 # Download from Hugging Face
@@ -132,10 +132,10 @@ TASK=libero_spatial_t0 SEED=0 \
 
 ### 2. RoboLab-120 & Multi-Simulator Evaluation
 
-Zero-shot transfer evaluation on held-out **[RoboLab](https://github.com/NVlabs/RoboLab)-120** (official `WRIST_LEFT` camera layout, 180-degree rotated wrist RGB-D, native tabletop height; auto-detects `$WORK_DIR/envs/robolab/bin/python`):
+Evaluate zero-shot transfer on **[RoboLab](https://github.com/NVlabs/RoboLab)-120** ([configuration and batch runs](docs/getting_started/quickstart.md#robolab-120-evaluation)):
 
 ```bash
-# One-click evaluation on RoboLab-120 (add MODE=batch SEEDS="0,1" MAX_RUNNING=8 for full 240-episode sweep)
+# Run a single RoboLab episode
 MODEL_PATH=./checkpoints/Fast-RUA-27B-RL \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
 SAM3_CHECKPOINT_PATH=/path/to/sam3.pt \
@@ -144,19 +144,18 @@ TASK=AnimalsInBinTask SEED=0 \
   bash examples/eval/eval_robolab.sh
 ```
 
-Unified one-click scripts for **RoboTwin 2.0** (`demo_randomized` & `demo_clean`), **RoboCasa**, and **RoboDojo** live alongside LIBERO and RoboLab in [`examples/eval/`](examples/eval/README.md) (`eval_robotwin.sh`, `eval_robocasa.sh`, `eval_robodojo.sh`).
+For **RoboTwin 2.0**, **RoboCasa**, and **RoboDojo**, see the [benchmark guide](docs/getting_started/quickstart.md#other-simulation-benchmarks).
 
 ### 3. Real-Robot Testing (Franka FR3)
 
-Deploy on a physical **Franka Research 3 + Robotiq 2F-85** workstation with [`examples/eval/eval_franka_real.sh`](examples/eval/eval_franka_real.sh) (copy [`harness/config/fr3.example.json`](harness/config/fr3.example.json) for your calibrated rig; optional task skills for the 7 paper tasks live in `harness/skills/franka/`):
+Test Fast-RUA on **Franka FR3 + Robotiq 2F-85** ([setup and calibration](docs/real_robot.md)):
 
 ```bash
 # 1) Read-only camera & safety check (default; no robot motion)
 ROBOT_CONFIG=harness/config/fr3.local.json \
   bash examples/eval/eval_franka_real.sh
 
-# 2) Same-machine one-click live execution (Mode A: set ALLOW_MOTION=1 + MODEL_PATH;
-#    auto-starts SAM3 + DFlash2 <1s vLLM + gateway with T=0.35, top_p=0.9; press 'q' or Ctrl+C to stop safely)
+# 2) Run a task (press 'q' or Ctrl+C to stop)
 ALLOW_MOTION=1 \
 MODEL_PATH=./checkpoints/Fast-RUA-27B-Real \
 DRAFT_MODEL=./checkpoints/Qwen3.8-27B-DFlash2 \
@@ -167,7 +166,7 @@ TASK="Solve the equation on the whiteboard and write the answer." \
   bash examples/eval/eval_franka_real.sh
 ```
 
-For **split client/server deployment** (running vLLM + SAM3 on a separate GPU server via Mode B — omitting `MODEL_PATH` and connecting via `start_eval_server.sh` + `connect_remote_server.sh` or LAN IP), calibration, custom SFT simulation tasks in `Fast-RUA-27B-Real`, and the 7 real-world task skills, see [`docs/real_robot.md`](docs/real_robot.md). To adapt Fast-RUA to **other single- or dual-arm physical robots** (camera calibration, starting with `4B`/`9B` on simple pick-and-place, and building an isolated harness adapter with an AI coding agent), see [`docs/real_robot_adaptation.md`](docs/real_robot_adaptation.md).
+See the [deployment guide](docs/real_robot.md) for remote serving and task skills, or the [adaptation guide](docs/real_robot_adaptation.md) for other single- or dual-arm robots.
 
 ### 4. SFT Training (`sft/`)
 
