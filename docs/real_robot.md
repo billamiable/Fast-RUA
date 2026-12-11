@@ -2,7 +2,7 @@
 
 This guide documents **Fast-RUA** deployment on a physical **Franka Research 3 (FR3) + Robotiq 2F-85** manipulator, the **`Fast-RUA-27B-Real`** checkpoint, and the custom-built simulation environments added during its SFT stage for zero-shot sim-to-real transfer.
 
-> **Deploying on a different robot arm?** See **[`docs/real_robot_adaptation.md`](real_robot_adaptation.md)** for camera calibration prerequisites, starting with `Fast-RUA-4B-SFT` / `9B-SFT` on simple pick-and-place, keeping the core harness intact, and using an AI coding agent to build a new isolated adapter.
+> **Deploying on a different single- or dual-arm robot?** See **[`docs/real_robot_adaptation.md`](real_robot_adaptation.md)** for camera calibration prerequisites, starting with `Fast-RUA-4B-SFT` / `9B-SFT` on simple pick-and-place, keeping the core harness intact, and using an AI coding agent to build a new isolated adapter.
 
 ## `Fast-RUA-27B-Real` Checkpoint & SFT Data Composition
 
