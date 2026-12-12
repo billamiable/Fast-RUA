@@ -157,6 +157,39 @@
       <p>RoboDojo 第一步的响应段较短，actor 更新约 151 秒。第二步的响应段更长，actor 更新约 262 秒。用单个更新耗时衡量仿真器会混入训练样本长度差异。</p>
       <p>本次比较的是两个 Fast-RUA 在线部署。任务、相机、控制步定义和节点通信都会改变耗时。RoboDojo 的布局用于检查 L20 能否独立承担多路仿真应用和渲染，Isaac Lab 的同进程 GPU 物理批处理吞吐需要单独测量。</p>
     </section>
+    <section id="profiling-plan">
+      <h2>下一轮实验 · RoboDojo 与 LIBERO 基线 profiling</h2>
+      <p>分别对 LIBERO 和 RoboDojo General Pickup 测 4+4 H20 异步训推与 8 张 H20 共卡串行训推，共四组。各环境的两种模式对齐 checkpoint、任务与初始状态、采样配置和组筛选规则，保持每组 8 局、每步 1 个有效组。沿用各自跑通的训练配置，本轮只加计时和必要日志。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">环境</th><th scope="col">4+4 H20 异步训推</th><th scope="col">8 张 H20 共卡串行训推</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">LIBERO · H20 节点 CPU</th><td>MuJoCo + Mesa，CPU AdamW</td><td>MuJoCo + Mesa，GPU AdamW</td></tr>
+            <tr><th scope="row">RoboDojo · 8 张 L20</th><td>Isaac，CPU AdamW</td><td>Isaac，GPU AdamW，延迟加载优化器状态</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>现有异步短跑中，RoboDojo 开场到首帧的中位数是 86.3 秒。Isaac App 已常驻，每局仍会新建并关闭 scene。开场计时覆盖场景创建、reset、首帧和远端调用，具体耗时分布需要实测。</p>
+      <ol>
+        <li><strong>环境开场和关闭。</strong> 两边都分开记录 worker 冷启动、每局从开场请求到首帧的时间，以及局结束到槽位释放的时间。</li>
+        <li><strong>每轮模型与工具。</strong> 记录推理请求开始、生成结束和可直接取得的首 token 时间与生成 token 数。记录各类工具调用的起止时间，并把工具内的仿真往返作为子区间。用同样的方式记录 LIBERO 本地仿真和 RoboDojo 远端往返。</li>
+        <li><strong>LIBERO 的 CPU 路径。</strong> 如果已有轻量 CPU 采样，将环境 worker 的 CPU 占用与 actor 更新窗口对齐。若发现仿真返回变慢或 worker 拖尾，再按需拆 MuJoCo 步进、Mesa 渲染和观测处理，检查与 actor CPU offload 的资源争用。</li>
+        <li><strong>整组如何等齐。</strong> 给日志带上训练 step、组 ID、局 ID 和交互轮次。每组记录首局和末局完成时间、8 局奖励、是否被筛掉、补采次数，以及环境槽从局结束到接到下一局的空闲时间。把这些事件和 actor 更新窗口对齐，查看长尾、补采和训推重叠对墙钟的影响。</li>
+      </ol>
+      <p><strong>首轮四组各做一次完整 actor 更新。</strong> 同步版记录到更新后恢复生成。异步版继续记录到下一组有效轨迹就绪，或达到预设的采样超时，第二次 actor 更新留待需要时再测。按上次四组第一步加冷启动粗估，顺序跑约 1 小时，再加两组异步的尾段采样。补采和重试会影响实际耗时。</p>
+      <p><strong>同步与异步采用同一套事件名，重点不同。</strong> 同步版按墙钟拆开采样、暂停并释放显存、actor 更新、权重加载与恢复采样。异步版额外记录有效组就绪、actor 开始与结束、权重发布，以及每局的采样版本。用采样和更新的实际区间量重叠，并记录更新后还等了多久才拿到下一组。按局保留等工具或仿真、等同组尾局和槽位空档。跨节点按调用 ID 关联，以调用端时间定位往返，服务端细项用本地时钟算耗时。</p>
+      <p><strong>首轮交付。</strong> 四组各一张时间轴、一张并列的分层耗时表，以及有实测依据的加速机会。记录 FSDP 分片、offload 和 AdamW 配置。若首步明显受冷启动、补采或异常影响，针对该组补测第二个完整 step，再判断观察到的差异是否重复出现。</p>
+      <ul>
+        <li><strong>每次试跑都保留完整时间轴。</strong> 用结构化事件记录环境开场、各局的推理和工具调用、分组筛选、actor 更新及权重同步的起止时间。HTML 展示跨局重叠、尾局等待与空闲间隔。计时事件、摘要和配置组成轻量报告包。</li>
+        <li><strong>有明确问题再细采。</strong> 先从时间轴找出空闲槽位、长尾、补采、推理断档和训推切换等待。对影响墙钟较大的区间先加针对性计时。需要解释 GPU、CPU 或通信内部行为时，再抓短窗 Nsight Systems trace 或 CPU 采样，并按训练 step、组 ID、局 ID 或调用 ID 与总时间轴对齐。</li>
+      </ul>
+      <ol>
+        <li><strong>时间花在哪里？</strong> 给出各环节调用次数、P50、P95 和样本数，以及采样窗口的完成局数／小时、有效组数／小时和全流程的入训轨迹数／小时。并发阶段按墙钟区间去重，短跑的 P95 只作参考。</li>
+        <li><strong>哪些环节值得加速？</strong> 按它们对整步墙钟的影响排序，每项列出实测依据、可能省掉的环节，以及还需验证的假设。有足够数据时，可以用关键路径上的暴露耗时估算节省上限。</li>
+        <li><strong>哪些做法可以从 VeRL-VLA 迁移？</strong> 如果开场主要耗在重复建场景，评估 scene 常驻和只 reset。如果早结束的槽位空闲明显，评估逐环境异步 reset 和多组滚动调度，并保留 GRPO 的组内奖励比较。Isaac Lab 的异构多任务作为扩展方向，讨论不同任务共享环境池时的利用率与有效组吞吐。后续可给 VeRL-VLA 的 CPU 环境路径加同口径计时，比较 reset、步进、取图和等待，判断哪些 CPU 侧瓶颈与优化可以复用。</li>
+      </ol>
+      <p>基线结果、加速机会和待验证假设足以作为下周讨论的起点。具体要实现哪些优化，可以等和 Rebecca、陈昭、齐翰对齐后再定。</p>
+    </section>
   </main>
 </body>
 </html>
