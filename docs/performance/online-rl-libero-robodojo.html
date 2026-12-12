@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fast-RUA 在线 RL · LIBERO 与 RoboDojo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --text: #1c2932;
+      --muted: #4c5d67;
+      --accent: #164f56;
+      --line: #d4dfdf;
+      --paper: #fff;
+      --wash: #edf5f3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--text);
+      font: 16px/1.7 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    header, main { padding: 2rem max(1.25rem, calc((100vw - 65rem) / 2)); }
+    header { background: var(--wash); padding-block: 3rem; }
+    h1 { line-height: 1.18; font-size: clamp(2rem, 5vw, 3.2rem); margin: .5rem 0 1rem; }
+    h2 { margin: 2.25rem 0 .7rem; font-size: 1.4rem; line-height: 1.3; }
+    h3 { margin: 1.4rem 0 .65rem; }
+    header p, .note { color: var(--muted); }
+    header p, main p { margin: .6rem 0; }
+    a { color: var(--accent); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: .58rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    thead { background: var(--wash); }
+    caption { text-align: left; color: var(--muted); padding: 0 0 .6rem; }
+    code { font-size: .9em; overflow-wrap: anywhere; }
+    li { margin: .45rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <p>Fast-RUA · 2026-12-11 · 27B SFT 起点</p>
+    <h1>LIBERO 与 RoboDojo 在线 RL 短跑</h1>
+    <p>真实图像与动作交互 → GRPO 全参数更新 → NCCL 权重同步 → vLLM 继续采样</p>
+  </header>
+  <main>
+    <section>
+      <h2>闭环结果</h2>
+      <p>LIBERO 跑完两步。第一组 8 条轨迹中 1 条成功，第二组 2 条成功。两步梯度范数为 22.90 和 3.32。第二组轨迹覆盖的策略版本数全部为 1，最旧版本的滞后全部为 0，说明整个第二组都用了第一次更新发布的策略。</p>
+      <p>RoboDojo 也跑完两步，训练组分别有 7 条和 4 条成功。梯度范数为 5.61 和 5.58。第二组轨迹的版本跨度最大为 1，最旧版本滞后最大为 0，确认第一步更新后发布的策略进入了第二批真实采样。</p>
+    </section>
+    <section>
+      <h2>同一模型的两套仿真部署</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">组件</th><th scope="col">LIBERO</th><th scope="col">RoboDojo</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">actor</th><td colspan="2">4 × H20，FSDP2 全参 AdamW，CPU offload，梯度检查点和 activation offload</td></tr>
+            <tr><th scope="row">rollout</th><td colspan="2">4 × H20，2 个 vLLM 副本，每副本 TP=2。SAM3 与一张 actor 卡共用显存。</td></tr>
+            <tr><th scope="row">仿真</th><td>H20 节点的 CPU，LIBERO 基准套件，MuJoCo + Mesa 软件渲染</td><td>另一节点的 8 × L20，每卡一个 Isaac App，General Pickup，布局集 0。物理跑在 CPU，相机用 L20 渲染。</td></tr>
+            <tr><th scope="row">动作接口</th><td>原生 Python <code>robot.*</code>，同节点仿真进程</td><td>同一 Python 工具接口，SSH 桥传输真实图像和关节命令，使用原生任务终止条件</td></tr>
+            <tr><th scope="row">训练设置</th><td colspan="2">每组 8 条轨迹，每步 1 组，最多 2 个训练器 step，prompt 和 response 上限各 12,288 token。GRPO 使用二值终止奖励和同奖励组筛选。关闭评估和 checkpoint 保存。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Fast-RUA 基线为 <code>4db94cd</code>，从 <code>Fast-RUA-27B-SFT</code> 的 <code>00c03a17e15d7fc08feee49199fb936a84b1a177</code> 版本起跑。两套试跑沿用同一 veRL 训练器与 NCCL checkpoint engine。官方仓库提供两种环境，本次 RoboDojo 使用跨节点容器适配来接入相同的 Fast-RUA Python 工具。</p>
+    </section>
+    <section>
+      <h2>分阶段耗时</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>秒。冷启动从配置参数文件生成到首个采样等待阶段。按训练器时间记录每一步。两次初始 vLLM 加载与缓存处理分别为 6.47 秒和 7.49 秒，记在冷启动内。</caption>
+          <thead>
+            <tr><th scope="col">阶段</th><th scope="col">LIBERO 第 1 步</th><th scope="col">LIBERO 第 2 步</th><th scope="col">RoboDojo 第 1 步</th><th scope="col">RoboDojo 第 2 步</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">冷启动到采样</th><td>231.3</td><td>—</td><td>385.6</td><td>—</td></tr>
+            <tr><th scope="row">等可训练组</th><td>156.6</td><td>146.5</td><td>609.2</td><td>469.2</td></tr>
+            <tr><th scope="row">old log-prob + advantage</th><td>0.19</td><td>0.16</td><td>0.18</td><td>0.22</td></tr>
+            <tr><th scope="row">actor 更新</th><td>255.4</td><td>206.4</td><td>150.7</td><td>262.1</td></tr>
+            <tr><th scope="row">权重同步（训练器）</th><td>19.2</td><td>16.7</td><td>13.2</td><td>19.2</td></tr>
+            <tr><th scope="row">其中 vLLM 侧加载、清缓存和标记版本</th><td>2.46</td><td>2.41</td><td>2.04</td><td>2.36</td></tr>
+            <tr><th scope="row">整步墙钟</th><td>431.4</td><td>369.8</td><td>773.3</td><td>750.7</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>采样内部</h3>
+      <div class="table-wrap">
+        <table>
+          <caption>全程工具日志。开场覆盖 reset 和首批图像，工具执行覆盖后续 Python 调用。</caption>
+          <thead><tr><th scope="col">阶段</th><th scope="col">LIBERO</th><th scope="col">RoboDojo</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">开场 p50 / p95</th><td>7.37 / 8.61 秒 · 32 次</td><td>86.28 / 123.90 秒 · 56 次</td></tr>
+            <tr><th scope="row">Python 工具 p50 / p95</th><td>0.805 / 1.62 秒 · 392 次</td><td>1.235 / 5.10 秒 · 466 次</td></tr>
+            <tr><th scope="row"><code>robot.goto</code> 仿真等待 p50</th><td>0.224 秒 · 402 次</td><td>0.749 秒 · 462 次</td></tr>
+            <tr><th scope="row">训练样本响应段 token 均值（第 1 / 2 步）</th><td>11,865 / 10,365</td><td>2,614 / 9,016</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">采样等待是训练器等到可训练组的墙钟时间，包含仿真、工具、模型生成及同奖励组筛除。单次工具调用包含 Python 工具执行和可能的仿真、渲染、SAM3 与跨节点传输。异步阶段可重叠，工具调用耗时、等待耗时和更新步骤的墙钟不能直接相加。工具日志包含未进入训练组的候选轨迹。RoboDojo 的仿真等待也包含跨节点传输。响应段 token 含后续注入的工具观测。此轮的纯 vLLM 生成耗时没有单独落盘。</p>
+    </section>
+    <section>
+      <h2>显存与复现环境</h2>
+      <p>四张 H20 上，保留 FP32 actor 分片、把 AdamW 更新放在 GPU 的试跑在 <code>optimizer_step</code> 报 CUDA OOM。启用 FSDP2 <code>offload_policy=true</code> 后，AdamW 状态与更新落在 CPU，前向和反向仍由 H20 执行。以下测到的 actor 时间包含 CPU offload 的开销。</p>
+      <p>LIBERO 成功试跑的 5 秒采样峰值为 actor 82.1 GiB/卡（最高值含共卡的 SAM3），rollout 73.5 GiB/卡。RoboDojo 试跑的峰值为 actor 86.8 GiB/卡（含共卡的 SAM3），rollout 71.4 GiB/卡，L20 仿真 8.5 GiB/卡。</p>
+      <ul>
+        <li>训练与采样共用 CUDA 12.9 软件栈，PyTorch 2.13.0、vLLM 0.32.0、Transformers 5.19.0、Ray 2.58 和 FLA 0.5.2。兼容改动覆盖 vLLM 暂停接口与 Qwen 线性注意力接口。</li>
+        <li>H20 主机 RAM 约 2 TiB。SFT 权重约 51 GiB，本次复用和安装后的 Python 环境约 12 GiB。启动时可用磁盘约 100 GiB，另复用了已有的 SAM3、LIBERO 和 Mesa。</li>
+        <li>L20 主机 RAM 约 1 TiB，可用磁盘约 1.6 TiB。复用 Isaac Sim / Isaac Lab 的 CUDA 12.8 镜像（约 24.6 GiB）、机器人和场景素材（约 27 GiB）、Kit 扩展（约 182 MiB）与 Vulkan/EGL 环境。RoboDojo 桥采用 SSH 与 MessagePack。</li>
+      </ul>
+    </section>
+    <section>
+      <h2>如何解读这次对比</h2>
+      <p>RoboDojo 两步总墙钟约 25.4 分钟，LIBERO 约 13.4 分钟，均从训练器首个 step 开始计时。差距主要来自等待有效组。RoboDojo 的两步各滤掉 2 个同奖励组，且场景打开至首帧的中位数为 86.3 秒，LIBERO 为 7.4 秒。两边各测一次、各两步，数值适用于本次短跑。</p>
+      <p>RoboDojo 第一步的响应段较短，actor 更新约 151 秒。第二步的响应段更长，actor 更新约 262 秒。用单个更新耗时衡量仿真器会混入训练样本长度差异。</p>
+      <p>本次比较的是两个 Fast-RUA 在线部署。任务、相机、控制步定义和节点通信都会改变耗时。RoboDojo 的布局用于检查 L20 能否独立承担多路仿真应用和渲染，Isaac Lab 的同进程 GPU 物理批处理吞吐需要单独测量。</p>
+    </section>
+  </main>
+</body>
+</html>

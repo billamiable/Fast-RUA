@@ -1,0 +1,11 @@
+tools:
+  - class_name: fast_rua.envs.rua_harness.tool.RuaHarnessTool
+    config:
+      type: native
+      native_xml: true
+      env_class: fast_rua.envs.rua_harness.robodojo_env.RuaHarnessRoboDojoEnv
+      log_dir: ${oc.env:FAST_RUA_LOG_DIR}
+      server_n: 1
+      simulator_gpus: ${oc.decode:${oc.env:ROBODOJO_BRIDGE_GPUS,"[0,1,2,3,4,5,6,7]"}}
+      max_turns: 30
+      budget_s: 1800

@@ -1004,10 +1004,12 @@ class vLLMHttpServer:
             #    MooncakeStoreConnector) is invalidated along with the
             #    local prefix cache — RL-correct hard-reset at every
             #    weight update boundary, no extra kwargs needed.
-            await self.engine.pause_generation(
-                wait_for_inflight_requests=False,
-                clear_cache=reset_prefix_cache,
+            pause = self.engine.pause_generation
+            pause_kwargs = (
+                {"mode": "abort"} if "mode" in inspect.signature(pause).parameters
+                else {"wait_for_inflight_requests": False}
             )
+            await pause(clear_cache=reset_prefix_cache, **pause_kwargs)
 
             logger.info(f"Aborted {len(request_ids)} requests: {request_ids}")
             return {"aborted_count": len(request_ids), "request_ids": request_ids}
