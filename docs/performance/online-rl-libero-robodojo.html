@@ -40,7 +40,7 @@
 </head>
 <body>
   <header>
-    <p>Fast-RUA · 2026-12-11 · 27B SFT 起点</p>
+    <p>Fast-RUA · 2026-12-11 至 12-12 · 27B SFT 起点</p>
     <h1>LIBERO 与 RoboDojo 在线 RL 短跑</h1>
     <p>真实图像与动作交互 → GRPO 全参数更新 → NCCL 权重同步 → vLLM 继续采样</p>
   </header>
@@ -51,7 +51,7 @@
       <p>RoboDojo 也跑完两步，训练组分别有 7 条和 4 条成功。梯度范数为 5.61 和 5.58。第二组轨迹的版本跨度最大为 1，最旧版本滞后最大为 0，确认第一步更新后发布的策略进入了第二批真实采样。</p>
     </section>
     <section>
-      <h2>同一模型的两套仿真部署</h2>
+      <h2>4+4 异步 · 两种仿真部署</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -69,7 +69,7 @@
       <p class="note">Fast-RUA 基线为 <code>4db94cd</code>，从 <code>Fast-RUA-27B-SFT</code> 的 <code>00c03a17e15d7fc08feee49199fb936a84b1a177</code> 版本起跑。两套试跑沿用同一 veRL 训练器与 NCCL checkpoint engine。官方仓库提供两种环境，本次 RoboDojo 使用跨节点容器适配来接入相同的 Fast-RUA Python 工具。</p>
     </section>
     <section>
-      <h2>分阶段耗时</h2>
+      <h2>4+4 异步 · 分阶段耗时</h2>
       <div class="table-wrap">
         <table>
           <caption>秒。冷启动从配置参数文件生成到首个采样等待阶段。按训练器时间记录每一步。两次初始 vLLM 加载与缓存处理分别为 6.47 秒和 7.49 秒，记在冷启动内。</caption>
@@ -113,8 +113,36 @@
       </ul>
     </section>
     <section>
-      <h2>如何解读这次对比</h2>
-      <p>RoboDojo 两步总墙钟约 25.4 分钟，LIBERO 约 13.4 分钟，均从训练器首个 step 开始计时。差距主要来自等待有效组。RoboDojo 的两步各滤掉 2 个同奖励组，且场景打开至首帧的中位数为 86.3 秒，LIBERO 为 7.4 秒。两边各测一次、各两步，数值适用于本次短跑。</p>
+      <h2>补测 · 8 张 H20 分阶段执行</h2>
+      <p>采样阶段由同一组 8 张 H20 运行 4 个 TP=2 的 vLLM 副本。训练器拿到有效组后暂停生成并释放 vLLM 的权重与 KV cache，随后用全部 8 张卡做 FSDP2 更新。同步结束后恢复生成。两种模式均保持 8 路采样并发。</p>
+      <p>串行配置使用 <code>param_offload=true</code>、<code>optimizer_offload=true</code> 和 <code>offload_policy=false</code>。采样阶段将训练参数和优化器状态放到主机内存，更新时搬回 GPU，在 H20 上计算 AdamW。4+4 异步基线使用 FSDP2 CPU offload，在 CPU 上计算 AdamW。</p>
+      <p>RoboDojo 沿用 LIBERO 串行配置时，第一步完整跑通（370.0 秒），第二步在 Triton 反向内核报 CUDA OOM。RoboDojo 重试启用 <code>optimizer_offload_step=true</code>，只在 GPU AdamW 执行期间把优化器状态搬上 GPU。该改动保留了原来的 token 上限、8 路仿真、4 个 TP=2 副本和全参数更新。</p>
+      <p>LIBERO 串行完成两步，梯度范数为 3.95 和 5.87。第二步中全部 8 条训练轨迹的策略版本跨度为 1，最旧版本滞后为 0。两步合计 19.3 分钟，4+4 异步为 13.4 分钟。</p>
+      <p>RoboDojo 串行复测完成两步，梯度范数为 4.35 和 5.88。第二步全部 8 条训练轨迹也只使用第一步同步后的版本。两步合计 16.5 分钟，4+4 异步为 25.4 分钟。</p>
+      <div class="table-wrap">
+        <table>
+          <caption>每格为第 1 / 2 步，单位为秒。冷启动单列。串行采样等待用 <code>gen − pause_rollout</code>，避免重复计算暂停。</caption>
+          <thead>
+            <tr><th scope="col">阶段</th><th scope="col">LIBERO 异步 4+4</th><th scope="col">LIBERO 串行 8 卡</th><th scope="col">RoboDojo 异步 4+4</th><th scope="col">RoboDojo 串行 8 卡（延迟加载 AdamW 状态）</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">冷启动到采样</th><td>231.3</td><td>274.8</td><td>385.6</td><td>306.1</td></tr>
+            <tr><th scope="row">等待可训练组</th><td>156.6 / 146.5</td><td>279.4 / 142.3</td><td>609.2 / 469.2</td><td>152.1 / 160.3</td></tr>
+            <tr><th scope="row">暂停并释放 vLLM 显存</th><td>—</td><td>0.52 / 0.59</td><td>—</td><td>0.94 / 0.61</td></tr>
+            <tr><th scope="row">Actor 更新</th><td>255.4 / 206.4</td><td>329.9 / 383.4</td><td>150.7 / 262.1</td><td>224.7 / 432.4</td></tr>
+            <tr><th scope="row">同步权重并继续采样</th><td>19.2 / 16.7</td><td>10.24 / 10.63</td><td>13.2 / 19.2</td><td>8.96 / 9.90</td></tr>
+            <tr><th scope="row">整步墙钟</th><td>431.4 / 369.8</td><td>620.1 / 537.1</td><td>773.3 / 750.7</td><td>386.9 / 603.4</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>这两次串行短跑的 4 个 actor 更新都比各自对应的异步基线更慢。LIBERO 串行第一步滤掉 1 组，第二步首组通过。RoboDojo 串行复测两步均首组通过，异步基线每步丢弃 2 组。RoboDojo 的整步墙钟缩短主要来自等待有效组的时间，样本量不足以判断采样引擎本身加速了多少。</p>
+      <p>5 秒显存采样显示，LIBERO 串行更新最高 95.07 GiB/卡，RoboDojo 原配置失败时 95.08 GiB/卡，复测成功时仍达到 95.09 GiB/卡。复测的第二步仍观察到分配器重试。RoboDojo 复测的 L20 仿真峰值为 8.09 GiB/卡，物理在 CPU 上。</p>
+      <p class="note">两种模式共用 SFT 权重、任务来源、12,288 + 12,288 token 上限和二值奖励筛选。两组实测的有效轨迹长度及筛掉的组数不同。串行还改变了 FSDP 分片规模、AdamW 的执行设备和同步后端。串行 run 的 Ray 宣告 96 个 CPU，异步为 64，两边仍分别用 8 路仿真。这里比较不同配置下的可用性和实际墙钟，仅凭这些运行无法分离每项改变的影响。</p>
+      <p class="note">串行试跑直接调用同一个 trainer。沿用 LIBERO 入口和现有 RoboDojo 桥接，设置 <code>trainer.v1.trainer_mode=colocate_async</code>、<code>actor_rollout_ref.hybrid_engine=true</code>、<code>rollout.nnodes=0</code>、<code>enable_sleep_mode=true</code>、<code>free_cache_engine=true</code> 和 <code>checkpoint_engine.backend=naive</code>，令 <code>fsdp_size=8</code>。1 条轨迹 / rank 时，修复了 Qwen 多模态 position IDs 的 jagged offsets。</p>
+    </section>
+    <section>
+      <h2>如何解读两种仿真部署</h2>
+      <p>4+4 异步基线中，RoboDojo 两步总墙钟约 25.4 分钟，LIBERO 约 13.4 分钟，均从训练器首个 step 开始计时。差距主要来自等待有效组。RoboDojo 的两步各滤掉 2 个同奖励组，且场景打开至首帧的中位数为 86.3 秒，LIBERO 为 7.4 秒。两边各测一次、各两步，数值适用于本次短跑。</p>
       <p>RoboDojo 第一步的响应段较短，actor 更新约 151 秒。第二步的响应段更长，actor 更新约 262 秒。用单个更新耗时衡量仿真器会混入训练样本长度差异。</p>
       <p>本次比较的是两个 Fast-RUA 在线部署。任务、相机、控制步定义和节点通信都会改变耗时。RoboDojo 的布局用于检查 L20 能否独立承担多路仿真应用和渲染，Isaac Lab 的同进程 GPU 物理批处理吞吐需要单独测量。</p>
     </section>

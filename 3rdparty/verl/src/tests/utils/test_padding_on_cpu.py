@@ -16,6 +16,7 @@ import random
 import torch
 from tensordict import TensorDict
 
+from verl.utils.tensordict_utils import make_iterator, maybe_fix_3d_position_ids
 from verl.workers.utils.padding import (
     build_attention_mask_from_nested,
     embeds_padding_2_no_padding,
@@ -24,6 +25,18 @@ from verl.workers.utils.padding import (
     response_from_nested,
     response_to_nested,
 )
+
+
+def test_singleton_multimodal_positions_use_token_offsets():
+    positions = torch.arange(68).reshape(4, 17)
+    nested = torch.nested.as_nested_tensor([positions], layout=torch.jagged)
+    data = TensorDict({"position_ids": nested}, batch_size=[1])
+
+    maybe_fix_3d_position_ids(data)
+
+    batch = next(make_iterator(data, mini_batch_size=1, epochs=1))
+    torch.testing.assert_close(batch["position_ids"].offsets(), torch.tensor([0, 17]))
+    torch.testing.assert_close(batch["position_ids"].unbind()[0], positions)
 
 
 def test_padding_conversion_with_log_probs():

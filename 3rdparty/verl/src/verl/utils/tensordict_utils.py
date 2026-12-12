@@ -908,11 +908,19 @@ def contiguous(data: TensorDict) -> TensorDict:
 
 
 def maybe_fix_3d_position_ids(data: TensorDict):
-    # note for tensordict with pickle/unpickle. nested tensor in tensordict after consolidate and pickle/unpickle
-    # will incur indexing error for ragged tensor. This only happens when using 3D position ids in VLMs.
-    # This is likely a bug in tensordict. As a workaround, we manually set _ragged_index.
-    if "position_ids" in data.keys() and data["position_ids"].dim() == 3 and data["position_ids"].is_nested:
-        data["position_ids"]._ragged_idx = 2
+    # TensorDict consolidation and serialization can lose the jagged dimension
+    # of a VLM's [batch, axes, tokens] position IDs.
+    position_ids = data.get("position_ids")
+    if position_ids is None or position_ids.dim() != 3 or not position_ids.is_nested:
+        return
+    if len(data) == 1:
+        # A singleton may arrive with offsets [0, axes] because there was no
+        # variation across samples to identify the sequence as the jagged dimension.
+        values = position_ids.values()
+        offsets = values.new_tensor([0, values.size(-1)], dtype=torch.long)
+        data["position_ids"] = torch.nested.nested_tensor_from_jagged(values, offsets, jagged_dim=2)
+    else:
+        position_ids._ragged_idx = 2
 
 
 def list_of_dict_to_tensordict(list_of_dicts: list[dict[str, Any]]) -> TensorDict:
