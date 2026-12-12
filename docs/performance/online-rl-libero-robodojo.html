@@ -33,6 +33,8 @@
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th, td { padding: .58rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
     thead { background: var(--wash); }
+    .timing-parent > * { background: var(--wash); font-weight: 650; }
+    .timing-child th { padding-inline-start: 1.8rem; color: var(--muted); font-weight: 500; }
     caption { text-align: left; color: var(--muted); padding: 0 0 .6rem; }
     code { font-size: .9em; overflow-wrap: anywhere; }
     li { margin: .45rem 0; }
@@ -60,12 +62,13 @@
           <tbody>
             <tr><th scope="row">actor</th><td colspan="2">4 × H20，FSDP2 全参 AdamW，CPU offload，梯度检查点和 activation offload</td></tr>
             <tr><th scope="row">rollout</th><td colspan="2">4 × H20，2 个 vLLM 副本，每副本 TP=2。SAM3 与一张 actor 卡共用显存。</td></tr>
-            <tr><th scope="row">仿真</th><td>H20 节点的 CPU，LIBERO 基准套件，MuJoCo + Mesa 软件渲染</td><td>另一节点的 8 × L20，每卡一个 Isaac App，General Pickup，布局集 0。物理跑在 CPU，相机用 L20 渲染。</td></tr>
+            <tr><th scope="row">仿真</th><td>H20 节点的 CPU，LIBERO 基准套件，MuJoCo + Mesa 软件渲染</td><td>另一节点的 8 × L20，每卡一个 Isaac App，General Pickup，布局集 0。启用 GPU PhysX，相机也由 L20 渲染。</td></tr>
             <tr><th scope="row">动作接口</th><td>原生 Python <code>robot.*</code>，同节点仿真进程</td><td>同一 Python 工具接口，SSH 桥传输真实图像和关节命令，使用原生任务终止条件</td></tr>
             <tr><th scope="row">训练设置</th><td colspan="2">每组 8 条轨迹，每步 1 组，最多 2 个训练器 step，prompt 和 response 上限各 12,288 token。GRPO 使用二值终止奖励和同奖励组筛选。关闭评估和 checkpoint 保存。</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="note">RoboDojo 启动时用 <code>--device cpu</code> 设置 Isaac Lab 的环境设备，随后在场景初始化中调用 <code>overwrite_gpu_setting(1)</code> 强制启用 GPU PhysX。运行日志记录了个别碰撞网格回退到 CPU。</p>
       <p class="note">Fast-RUA 基线为 <code>4db94cd</code>，从 <code>Fast-RUA-27B-SFT</code> 的 <code>00c03a17e15d7fc08feee49199fb936a84b1a177</code> 版本起跑。两套试跑沿用同一 veRL 训练器与 NCCL checkpoint engine。官方仓库提供两种环境，本次 RoboDojo 使用跨节点容器适配来接入相同的 Fast-RUA Python 工具。</p>
     </section>
     <section>
@@ -78,7 +81,11 @@
           </thead>
           <tbody>
             <tr><th scope="row">冷启动到采样</th><td>231.3</td><td>—</td><td>385.6</td><td>—</td></tr>
-            <tr><th scope="row">等可训练组</th><td>156.6</td><td>146.5</td><td>609.2</td><td>469.2</td></tr>
+            <tr class="timing-parent"><th scope="row">等可训练组</th><td>156.57</td><td>146.48</td><td>609.20</td><td>469.24</td></tr>
+            <tr class="timing-child"><th scope="row">有环境开场调用在途</th><td>8.02</td><td>8.77</td><td>339.33</td><td>206.68</td></tr>
+            <tr class="timing-child"><th scope="row">后续工具 · 等仿真返回（估算）</th><td>40.84</td><td>37.84</td><td>117.92</td><td>89.20</td></tr>
+            <tr class="timing-child"><th scope="row">后续工具 · 调用端处理（估算）</th><td>19.54</td><td>13.21</td><td>48.98</td><td>49.38</td></tr>
+            <tr class="timing-child"><th scope="row">其余时间（含模型生成和调度）</th><td>88.17</td><td>86.66</td><td>102.97</td><td>123.98</td></tr>
             <tr><th scope="row">old log-prob + advantage</th><td>0.19</td><td>0.16</td><td>0.18</td><td>0.22</td></tr>
             <tr><th scope="row">actor 更新</th><td>255.4</td><td>206.4</td><td>150.7</td><td>262.1</td></tr>
             <tr><th scope="row">权重同步（训练器）</th><td>19.2</td><td>16.7</td><td>13.2</td><td>19.2</td></tr>
@@ -87,6 +94,10 @@
           </tbody>
         </table>
       </div>
+      <p class="note">等可训练组按 trainer 日志的阶段起止拆分。把工具日志的调用区间裁到等待窗口内，并发调用只算一次。开场包含 reset 至首帧，RoboDojo 还包括远端调用。开场与后续工具重叠时归入开场。其余时间包含生成、排队与组筛选等，现有日志无法逐项分离。模型生成也可能与环境调用重叠。表内百分之一秒用于对齐加总。</p>
+      <p><strong>RoboDojo 两步各筛掉 2 个同奖励组，LIBERO 分别筛掉 0 个和 1 个。</strong> 补采会重复付出开场和交互成本，筛选次数与其耗时不能直接换算。最终入训样本的响应段在 RoboDojo 两步都更短，组筛选前的候选轨迹另有差异。</p>
+      <p class="note">后续工具的两行按日志估算。先将每段 Python 调用和同一局的代码执行记录按顺序及仿真步数匹配，用其仿真往返占比拆分该段耗时。多局工具调用重叠时，用当时各在途调用的平均占比来分配墙钟，因此两行能加回原工具墙钟。仿真往返包含步进、取图和通信，RoboDojo 含 SSH。调用端处理包含感知、几何和其余 Python 开销。</p>
+      <p><strong>等待窗口里的采样量和入训轨迹长度是两回事。</strong> 第 1 / 2 步，LIBERO 在等待窗口内完成 111 / 109 段后续 Python 调用，RoboDojo 完成 194 / 155 段。trainer 记录的入训轨迹平均轮数，LIBERO 是 28.0 / 27.25，RoboDojo 是 10.5 / 24.0。RoboDojo 最终入训的局更短，但等待有效组时处理了更多候选局，单次移动和测量也更慢。</p>
       <h3>采样内部</h3>
       <div class="table-wrap">
         <table>
@@ -136,13 +147,13 @@
         </table>
       </div>
       <p>这两次串行短跑的 4 个 actor 更新都比各自对应的异步基线更慢。LIBERO 串行第一步滤掉 1 组，第二步首组通过。RoboDojo 串行复测两步均首组通过，异步基线每步丢弃 2 组。RoboDojo 的整步墙钟缩短主要来自等待有效组的时间，样本量不足以判断采样引擎本身加速了多少。</p>
-      <p>5 秒显存采样显示，LIBERO 串行更新最高 95.07 GiB/卡，RoboDojo 原配置失败时 95.08 GiB/卡，复测成功时仍达到 95.09 GiB/卡。复测的第二步仍观察到分配器重试。RoboDojo 复测的 L20 仿真峰值为 8.09 GiB/卡，物理在 CPU 上。</p>
+      <p>5 秒显存采样显示，LIBERO 串行更新最高 95.07 GiB/卡，RoboDojo 原配置失败时 95.08 GiB/卡，复测成功时仍达到 95.09 GiB/卡。复测的第二步仍观察到分配器重试。RoboDojo 复测的 L20 仿真峰值为 8.09 GiB/卡，沿用 GPU PhysX 与 L20 相机渲染。</p>
       <p class="note">两种模式共用 SFT 权重、任务来源、12,288 + 12,288 token 上限和二值奖励筛选。两组实测的有效轨迹长度及筛掉的组数不同。串行还改变了 FSDP 分片规模、AdamW 的执行设备和同步后端。串行 run 的 Ray 宣告 96 个 CPU，异步为 64，两边仍分别用 8 路仿真。这里比较不同配置下的可用性和实际墙钟，仅凭这些运行无法分离每项改变的影响。</p>
       <p class="note">串行试跑直接调用同一个 trainer。沿用 LIBERO 入口和现有 RoboDojo 桥接，设置 <code>trainer.v1.trainer_mode=colocate_async</code>、<code>actor_rollout_ref.hybrid_engine=true</code>、<code>rollout.nnodes=0</code>、<code>enable_sleep_mode=true</code>、<code>free_cache_engine=true</code> 和 <code>checkpoint_engine.backend=naive</code>，令 <code>fsdp_size=8</code>。1 条轨迹 / rank 时，修复了 Qwen 多模态 position IDs 的 jagged offsets。</p>
     </section>
     <section>
       <h2>如何解读两种仿真部署</h2>
-      <p>4+4 异步基线中，RoboDojo 两步总墙钟约 25.4 分钟，LIBERO 约 13.4 分钟，均从训练器首个 step 开始计时。差距主要来自等待有效组。RoboDojo 的两步各滤掉 2 个同奖励组，且场景打开至首帧的中位数为 86.3 秒，LIBERO 为 7.4 秒。两边各测一次、各两步，数值适用于本次短跑。</p>
+      <p>4+4 异步基线中，RoboDojo 两步总墙钟约 25.4 分钟，LIBERO 约 13.4 分钟，均从训练器首个 step 开始计时。差距主要出现在等待有效组。有环境开场调用在途的墙钟是差额最大的已观测项。RoboDojo 两步各滤掉 2 个同奖励组，场景打开至首帧中位数为 86.3 秒，LIBERO 为 7.4 秒。两边各测一次、各两步，数值适用于本次短跑。</p>
       <p>RoboDojo 第一步的响应段较短，actor 更新约 151 秒。第二步的响应段更长，actor 更新约 262 秒。用单个更新耗时衡量仿真器会混入训练样本长度差异。</p>
       <p>本次比较的是两个 Fast-RUA 在线部署。任务、相机、控制步定义和节点通信都会改变耗时。RoboDojo 的布局用于检查 L20 能否独立承担多路仿真应用和渲染，Isaac Lab 的同进程 GPU 物理批处理吞吐需要单独测量。</p>
     </section>
