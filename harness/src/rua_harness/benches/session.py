@@ -190,6 +190,9 @@ class SimServer:
         if self.sock is None:
             raise SimError("the simulator server is not running")
         t0 = time.monotonic()
+        profile = getattr(self, "profile_rpc", None)
+        if profile is not None:
+            wall_start = time.time()
         with self.lock:
             try:
                 wire.send(self.sock, {"op": op, "args": args})
@@ -200,6 +203,8 @@ class SimServer:
                     from None
         self.calls += 1
         self.seconds += time.monotonic() - t0
+        if profile is not None:
+            profile(op, wall_start)
         if not isinstance(reply, dict):
             raise SimError("simulator server: unreadable reply")
         if not reply.get("ok"):

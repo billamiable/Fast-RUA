@@ -7,6 +7,7 @@ import transfer_queue as tq
 from omegaconf import DictConfig, OmegaConf
 
 from fast_rua.agent_loop.manager import PearAgentLoopManager
+from fast_rua.monitor.online_trace import observe_tail
 from fast_rua.rollout.server import PearVLLMReplica
 from fast_rua.trainer.trainer import PearSerialTrainer, PearTrainer
 from fast_rua.utils.logging_utils import get_logger
@@ -40,6 +41,7 @@ class PearTaskRunner(ABC):
             trainer.init()
             agent_loop_manager = self.build_agent_loop_manager(config, trainer)
             trainer.fit(agent_loop_manager)
+            observe_tail(trainer)
             fit_succeeded = True
         finally:
             try:

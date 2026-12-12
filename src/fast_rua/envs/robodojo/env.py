@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import time
 import types
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -55,6 +56,7 @@ class RoboDojoEnv(StatefulEnv):
         self.env: Any = None  # the official env of the episode's scene (open)
         self.controller: MotionController | None = None
         self.observation: dict[str, Any] | None = None  # the scene's last official observation
+        self.open_profile: dict[str, float] | None = None
         self.scene_broken = False  # PhysX broke the scene: its bodies' states read as NaN or worse
 
     @classmethod
@@ -93,10 +95,14 @@ class RoboDojoEnv(StatefulEnv):
         # the official env connects a policy client (WsModelClient) to its policy server as it is made and tells it of
         # each reset; RoboDojoEnv carries out the actions itself, so its client does nothing
         eval_env.WsModelClient = lambda **kwargs: types.SimpleNamespace(call=lambda **kwargs: None)
+        start = time.monotonic()
         self.env = eval_env.create_eval_env(self._config(), self.app)
+        if self.open_profile is not None:
+            self.open_profile["build_scene"] = time.monotonic() - start
         # the official env makes a video of every frame it observes
         self.env._stream_vision = lambda env_idx, frame: None
 
+        start = time.monotonic()
         try:
             self.env.reset(seed=[self.layout_id])
         except (PhysXBrokenError, UnStableError) as exc:
@@ -106,6 +112,9 @@ class RoboDojoEnv(StatefulEnv):
                 f"RoboDojo unstable layout {self.task} set {self.layout_set} id {self.layout_id}: {exc}"
             ) from exc
 
+        if self.open_profile is not None:
+            self.open_profile["reset"] = time.monotonic() - start
+
         # the official client's start of an episode (run_eval); a task may define no process score, as it allows
         self.env.run_reward()
         if hasattr(self.env, "get_score"):
@@ -113,7 +122,10 @@ class RoboDojoEnv(StatefulEnv):
         if self.env.is_episode_end():
             raise RuntimeError("reset produced a terminal or invalid initial scene")
 
+        start = time.monotonic()
         self.observation = self._observe()
+        if self.open_profile is not None:
+            self.open_profile["first_observation"] = time.monotonic() - start
         self.controller = MotionController(self.env, self.observation)
 
         return self._result(None, None)

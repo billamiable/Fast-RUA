@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from enum import Enum
 from typing import Any, Optional
 from uuid import uuid4
@@ -257,6 +258,9 @@ class ToolAgentLoop(AgentLoopBase):
             stop_token_ids = list(set((sampling_params.get("stop_token_ids") or []) + self.tool_parser.stop_token_ids))
             sampling_params = {**sampling_params, "stop_token_ids": stop_token_ids}
 
+        trace = getattr(self, "trace_generation", None)
+        if trace is not None:
+            trace_start = time.time()
         with simple_timer("generate_sequences", agent_data.metrics):
             output: TokenOutput = await self.server_manager.generate(
                 request_id=agent_data.request_id,
@@ -268,6 +272,8 @@ class ToolAgentLoop(AgentLoopBase):
                 audio_data=agent_data.audio_data,
                 mm_processor_kwargs=agent_data.mm_processor_kwargs,
             )
+        if trace is not None:
+            trace(trace_start, agent_data, output)
         # first time to set num_preempted
         if agent_data.metrics.get("num_preempted") is None:
             agent_data.metrics["num_preempted"] = output.num_preempted if output.num_preempted is not None else -1

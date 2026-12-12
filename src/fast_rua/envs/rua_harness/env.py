@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from fast_rua.envs.rua_harness.protocol import TRANSPORT, check_action
 from fast_rua.envs.rua_harness.task_skills import append_task_skill, validate_skill_mode
+from fast_rua.monitor.online_trace import emit
 from fast_rua.sim.env import EpisodeLost, StatefulEnv
 from fast_rua.sim.schemas import ServerContext
 
@@ -127,11 +128,14 @@ class RuaHarnessLiberoEnv(StatefulEnv):
         if not sam:
             raise RuntimeError("RUA_HARNESS_SAM3_URL is required: do not silently disable harness perception")
         settings = Settings(skills=False, ladder=False, sam3_url=sam, max_turns=self.max_turns, budget_s=self.budget_s)
-        self.session = self.make_session()
         # UUID avoids collisions when n siblings reset the same task at the same second.
-        self.rec = Records(Path(os.environ["RUA_HARNESS_RECORDS"]), self.session.info, name=uuid4().hex)
+        self.record_name = uuid4().hex
+        self.session = self.make_session()
+        self.rec = Records(Path(os.environ["RUA_HARNESS_RECORDS"]), self.session.info, name=self.record_name)
         try:
             self.session.open(settings, self.rec, self._attach)
+            if os.environ.get("FAST_RUA_TRACE_DIR") and getattr(self.session, "server", None) is not None:
+                self.session.server.profile_rpc = self.trace_rpc
             if self.concise_prompt:
                 self.started = time.monotonic()
             if self.session.over:
@@ -181,6 +185,10 @@ class RuaHarnessLiberoEnv(StatefulEnv):
         except BaseException:
             self.close()
             raise
+
+    def trace_rpc(self, op, start, call_id=None, service_s=None, service_parts=None):
+        emit("simulator_roundtrip", start=start, record=self.record_name, method=op,
+             call_id=call_id, service_s=service_s, service_parts=service_parts)
 
     def make_session(self):
         from rua_harness.benches.libero.session import LiberoSession

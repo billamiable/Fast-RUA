@@ -698,6 +698,11 @@ class vLLMHttpServer:
             assert final_res is not None
 
         extra_fields = {"global_steps": self.global_steps}
+        if os.environ.get("FAST_RUA_TRACE_DIR"):
+            metrics = getattr(final_res, "metrics", None)
+            first = getattr(metrics, "first_token_latency", None)
+            if first is not None and first > 0:
+                extra_fields["profile_ttft"] = first
         # Handle abort case: when the request is aborted by pause_generation(abort),
         # outputs may be empty. Return empty results with stop_reason="aborted"
         # instead of crashing with "IndexError: list index out of range".

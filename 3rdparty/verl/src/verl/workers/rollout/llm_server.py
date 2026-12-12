@@ -285,6 +285,7 @@ class FullyAsyncLLMServerClient(LLMServerClient):
         # must carry it forward explicitly or the consumer sees 0. Take the first
         # (initial-prompt) prefill's hit count, matching single-prefill semantics.
         num_cached_tokens = None
+        profile_ttft = None
         # The sampler's top-k heads (score centering) belong to the generated tokens: one (ids, log-probs) part per
         # attempt, concatenated like the log-probs
         topk_parts = []
@@ -327,6 +328,9 @@ class FullyAsyncLLMServerClient(LLMServerClient):
             if num_cached_tokens is None:
                 num_cached_tokens = output.extra_fields.get("num_cached_tokens")
 
+            if profile_ttft is None:
+                profile_ttft = output.extra_fields.get("profile_ttft")
+
             # update model weights version
             global_steps = output.extra_fields.get("global_steps", None)
             if min_global_steps is None:
@@ -355,6 +359,8 @@ class FullyAsyncLLMServerClient(LLMServerClient):
         final_output.extra_fields["min_global_steps"] = min_global_steps
         final_output.extra_fields["max_global_steps"] = max_global_steps
         final_output.extra_fields["num_cached_tokens"] = num_cached_tokens
+        if profile_ttft is not None:
+            final_output.extra_fields["profile_ttft"] = profile_ttft
         if topk_parts:
             topk_ids = np.concatenate([ids for ids, _ in topk_parts])
             if len(topk_ids) != len(final_output.token_ids):

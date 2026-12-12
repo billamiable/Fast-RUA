@@ -8,6 +8,7 @@ from typing import Any
 from fast_rua.agent_loop.episode import EndReason, Episode
 from fast_rua.agent_loop.protocol import InvalidAction
 from fast_rua.agent_loop.tool_parser import NoToolCall
+from fast_rua.monitor.online_trace import emit, enabled
 from fast_rua.monitor.progress_tracker import ProgressTracker
 from fast_rua.sim.env import EpisodeLost
 from fast_rua.utils.file_utils import append_line
@@ -40,6 +41,8 @@ class PearAgentLoop(ToolAgentLoop):
 
     async def run(self, sampling_params: dict[str, Any], **kwargs) -> AgentLoopOutput:
         # the row's tool (EpisodeDataset), the only one verl's run then parses the answers for
+        self.trace_group = kwargs["uid"]
+        self.trace_step = int(kwargs["global_steps"])
         self.tool = self.tools[kwargs["extra_info"]["tool_selection"][0]]
         # a family may stop its episodes before the run's response length (its tool config's response_budget)
         self.response_budget = int(self.tool.config.get("response_budget") or self.response_length)
@@ -49,6 +52,7 @@ class PearAgentLoop(ToolAgentLoop):
         # trajectory starts over in a new episode, the lost run discarded
         for restart in range(self.MAX_RESTARTS + 1):
             self.episode, self.end_reason = Episode(json.loads(kwargs["extra_info"]["env"])), None
+            emit("episode_begin", **self.trace_ids(), task=self.episode.env_args)
             try:
                 output = await super().run(sampling_params, **kwargs)
                 break
@@ -63,7 +67,11 @@ class PearAgentLoop(ToolAgentLoop):
                     exc,
                 )
             finally:
+                ended = time.time()
+                emit("episode_end", **self.trace_ids(), reward=float(self.episode.success),
+                     reason=self.end_reason.value if self.end_reason else None)
                 await self.tool.close(self.episode)
+                emit("episode_close", start=ended, **self.trace_ids())
 
         # the reward is the environment's success; with reward_score set here verl calls no reward function, and the
         # extra info becomes the val-aux/<data_source>/<key> metrics
@@ -95,8 +103,28 @@ class PearAgentLoop(ToolAgentLoop):
 
         return output
 
+    def trace_ids(self):
+        return {"episode": self.episode.uid, "group": self.trace_group, "step": self.trace_step}
+
+    def trace_generation(self, start, agent_data, output):
+        if not enabled():
+            return
+        versions = {key: output.extra_fields.get(key) for key in
+                    ("min_global_steps", "max_global_steps", "global_steps")}
+        emit("generation", start=start, **self.trace_ids(), turn=agent_data.assistant_turns + 1,
+             tokens=len(output.token_ids), ttft=output.extra_fields.get("profile_ttft"), **versions)
+        version = versions["max_global_steps"] or versions["global_steps"]
+        if output.token_ids and version is not None:
+            marker = os.path.join(os.environ["FAST_RUA_TRACE_DIR"], f"policy-{version}-turn")
+            if not os.path.exists(marker):
+                with open(marker, "a"):
+                    pass
+
     async def _open_episode(self):
-        return await self.tool.open(self.episode)
+        start = time.time()
+        result = await self.tool.open(self.episode)
+        emit("environment_open", start=start, **self.trace_ids())
+        return result
 
     async def _handle_pending_state(self, agent_data: AgentData, sampling_params: dict[str, Any]) -> AgentState:
         """Opens the episode and builds the system and first user message from its initial observation."""

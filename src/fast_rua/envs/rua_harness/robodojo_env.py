@@ -7,6 +7,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 from fast_rua.envs.rua_harness.env import RuaHarnessLiberoEnv
 from fast_rua.sim.env import EpisodeLost
@@ -26,6 +27,10 @@ class RemoteRoboDojoBridge:
         from .robodojo_wire import read_message, write_message
 
         start = time.monotonic()
+        profile = getattr(self, "profile_rpc", None)
+        if profile is not None:
+            wall_start, call_id = time.time(), uuid4().hex
+            fields["profile_id"] = call_id
         try:
             write_message(self.process.stdin, {"op": op, **fields})
             reply = read_message(self.process.stdout)
@@ -34,13 +39,16 @@ class RemoteRoboDojoBridge:
             raise EpisodeLost(self.failure) from exc
         finally:
             self.remote_wait_s += time.monotonic() - start
+        if profile is not None:
+            profile(op, wall_start, call_id, reply.get("profile_service_s"), reply.get("profile_open_parts"))
         if "error" in reply:
             self.failure = reply["error"]
             raise EpisodeLost(self.failure)
         return reply
 
-    def open(self, args):
+    def open(self, args, *, profile_rpc=None):
         self.verdict = self.failure = None
+        self.profile_rpc = profile_rpc
         self.seq = 0
         self.remote_wait_s = 0.0
         self.observation = self.request("open", env=args)["observation"]
@@ -168,7 +176,8 @@ class RuaHarnessRoboDojoEnv(RuaHarnessLiberoEnv):
                 if self.bridge.failure is None:
                     self.bridge.request("close")
 
-        self.bridge.open(self.env_args)
+        profile = self.trace_rpc if os.environ.get("FAST_RUA_TRACE_DIR") else None
+        self.bridge.open(self.env_args, profile_rpc=profile)
         return Session(self.bridge, {"task_name": self.task, "eval_seed": self.env_args["layout_set"],
                                      "layout": self.trial_id})
 

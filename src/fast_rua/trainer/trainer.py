@@ -1,5 +1,6 @@
 import json
 import pkgutil
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from omegaconf import DictConfig
 from tensordict import TensorDict
 
 from fast_rua.envs.tool import EnvironmentTool
+from fast_rua.monitor.online_trace import emit, enabled
 from fast_rua.trainer.initial_state_sampling import InitialStateDataLoader, InitialStateSampling, initial_state_key
 from fast_rua.trainer.replay_buffer import PearReplayBuffer
 from fast_rua.utils.logging_utils import get_logger
@@ -81,6 +83,9 @@ class SessionCapMixin:
                 "max_inflight_sessions counts every group as rollout.n sessions: no per-prompt __rollout_n__"
             )
 
+        if enabled():
+            for uid, row in zip(batch["uid"], tu.get(batch, "extra_info"), strict=True):
+                emit("group_submit", group=str(uid), step=self.global_steps, task=json.loads(row["env"]))
         return super()._submit_batch_to_rollout(batch)
 
     def _prompt_tags(self, batch: TensorDict) -> list[dict]:
@@ -134,6 +139,17 @@ class SessionTrainerMixin(SessionCapMixin):
 
     # verl's in-flight statuses and the one of a restored group still waiting for room under the session cap
     INFLIGHT_PROMPT_STATUSES = (*PPOTrainer.INFLIGHT_PROMPT_STATUSES, PearReplayBuffer.QUEUED_STATUS)
+
+    def _update_actor(self, batch, metrics):
+        start = time.time()
+        result = super()._update_actor(batch, metrics)
+        emit("actor_update", start=start, step=self.global_steps)
+        return result
+
+    def on_step_end(self):
+        start = time.time()
+        super().on_step_end()
+        emit("weight_sync", start=start, step=self.global_steps)
 
     def __init__(self, config: DictConfig) -> None:
         # trainer.v1.trainer_mode names the verl trainer whose config a run reads: the one this trainer extends
@@ -453,7 +469,9 @@ class PearSerialTrainer(SessionTrainerMixin, PPOTrainerColocateAsync):
     def on_sample_end(self):
         logger.info("SERIAL_PHASE pause step=%s: abort generation and release inference memory", self.global_steps)
         with marked_timer("pause_rollout", self.timing_raw, color="cyan"):
+            start = time.time()
             super().on_sample_end()
+            emit("rollout_pause", start=start, step=self.global_steps)
         logger.info("SERIAL_PHASE update step=%s: all nodes available for training", self.global_steps)
 
     def on_step_end(self):

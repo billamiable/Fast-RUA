@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 import traceback
 
 import numpy as np
@@ -55,6 +56,7 @@ def serve(output):
             except EOFError:
                 return
             try:
+                start = time.monotonic()
                 op = req["op"]
                 if op == "ping":
                     reply = {"ready": True}
@@ -62,8 +64,11 @@ def serve(output):
                     if scene is not None:
                         raise RuntimeError("previous RoboDojo episode is still open")
                     scene = RoboDojoEnv(**req["env"])
+                    scene.open_profile = {} if "profile_id" in req else None
                     scene.open()
                     reply = {"observation": observation(scene, scene.observation)}
+                    if scene.open_profile is not None:
+                        reply["profile_open_parts"] = scene.open_profile
                 elif op == "action":
                     from src.eval_client.physx_warning_monitor import PhysXBrokenError
 
@@ -88,6 +93,8 @@ def serve(output):
                     reply = {"closed": True}
                 else:
                     raise ValueError(f"unsupported RoboDojo operation: {op}")
+                if "profile_id" in req:
+                    reply["profile_service_s"] = time.monotonic() - start
                 write_message(output, reply)
             except Exception as exc:
                 traceback.print_exc()

@@ -585,7 +585,9 @@ class ReplayBufferAsync(ReplayBuffer):
         eviction_reasons = self._terminal_eviction_reasons(global_steps, partition_id)
         return len(self._sampleable_terminal_keys(partition_id, eviction_reasons))
 
-    def wait_for_sampleable(self, global_steps: int, partition_id: str, target_count: int) -> tuple[set[str], dict]:
+    def wait_for_sampleable(
+        self, global_steps: int, partition_id: str, target_count: int, *, deadline: float | None = None
+    ) -> tuple[set[str], dict]:
         """Poll until ``target_count`` groups are sampleable, evicting and refilling meanwhile.
 
         Returns the sampleable uids and the eviction metrics accrued while waiting.
@@ -594,6 +596,8 @@ class ReplayBufferAsync(ReplayBuffer):
         eviction_metrics: dict = {}
 
         while True:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for a sampleable group")
             # Eviction and selection share one snapshot so newly terminal stale groups wait for the next eviction pass.
             self._sync_metadata_from_transfer_queue()
 

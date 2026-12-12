@@ -16,6 +16,7 @@ import ray
 from ray.actor import ActorHandle
 from ray.exceptions import GetTimeoutError
 
+from fast_rua.monitor.online_trace import emit
 from fast_rua.sim.env import BaseEnv, EpisodeLost, StatefulEnv
 from fast_rua.sim.schemas import ServerContext
 from fast_rua.utils.ray_utils import ON_RAY_HEAD
@@ -112,7 +113,9 @@ class Server:
         """Ends the episode ``uid``: its process closes it and exits, and its daemon starts it again."""
         index = self._index(uid)
         if index is not None:  # (not when the episode was lost with its process)
+            start = time.time()
             self._restart(index)
+            emit("slot_close", start=start, slot=f"{os.getpid()}-{index}", episode=uid)
 
     def _daemon(self, index: int, first_start: Future) -> None:
         """Keeps process ``index`` running for the server's life and resolves ``first_start`` with the outcome of its
@@ -122,6 +125,7 @@ class Server:
             # a start, then the wait for its end, again and again: a process is started anew each time it ended
             while True:
                 with self.start_permits:
+                    start = time.time()
                     process.start()
                     try:
                         is_ready = process.wait_ready(self.env_class.START_TIMEOUT_S)
@@ -130,6 +134,7 @@ class Server:
                         process.wait_or_kill(0)
                         is_ready = False
                 if is_ready:  # past its start: idle, for a call to acquire
+                    emit("worker_start", start=start, slot=f"{os.getpid()}-{index}", cold=not first_start.done())
                     self._release(index)
                 if is_ready and not first_start.done():
                     first_start.set_result(None)
@@ -164,6 +169,7 @@ class Server:
             with self.state_condition:  # (a process may have ended since it was found idle)
                 if self.states[index] == ProcessState.IDLE:
                     self.states[index], self.episode_uids[index] = ProcessState.IN_USE, uid
+                    emit("slot_acquire", slot=f"{os.getpid()}-{index}", episode=uid)
                     return index
 
     async def _call(self, index: int, request: dict[str, Any], timeout: float) -> bytes:
@@ -187,6 +193,7 @@ class Server:
         with self.state_condition:
             self.states[index] = ProcessState.IDLE
             self.state_condition.notify_all()  # its daemon, if it ended meanwhile
+        emit("slot_ready", slot=f"{os.getpid()}-{index}")
         self.idle_indices.put(index)
 
     def _restart(self, index: int) -> None:

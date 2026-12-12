@@ -4,6 +4,7 @@ import numpy as np
 import transfer_queue as tq
 from transfer_queue import KVBatchMeta
 
+from fast_rua.monitor.online_trace import emit
 from fast_rua.trainer.initial_state_sampling import InitialStateSampling, initial_state_key
 from verl.trainer.ppo.v1.replay_buffer import ReplayBufferAsync
 from verl.utils import tensordict_utils as tu
@@ -79,6 +80,8 @@ class PearReplayBuffer(ReplayBufferAsync):
             # A finished group retained in the checkpoint may be classified again after resume. Its rewards
             # already contributed to the saved run's metrics as well as the initial-state feedback.
             return
+        emit("group_judged", group=uid, rewards=values,
+             filtered=self._dapo_classification_cache[partition_id].get(uid) is not None)
         tool_selection = self.prompt_tool_selections[partition_id].get(uid)
         self._group_pass_rates[partition_id].append((float(np.mean(values)), tool_selection))
         if self.initial_state_sampling is not None and partition_id == "train":

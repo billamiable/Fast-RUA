@@ -11,6 +11,7 @@ from omegaconf import OmegaConf
 
 from fast_rua.agent_loop.episode import Episode
 from fast_rua.agent_loop.protocol import JsonBlockProtocol
+from fast_rua.monitor.online_trace import emit, enabled
 from fast_rua.sim.env import BaseEnv
 from fast_rua.sim.schemas import EnvResult
 from fast_rua.utils.file_utils import append_line
@@ -109,6 +110,8 @@ class EnvironmentTool(BaseTool):
             **{key: result[key] for key in self.env_class.LOG_KEYS},
         }
 
+        if enabled() and action is None and result.get("record_dir"):
+            emit("record_link", episode=episode.uid, record=os.path.basename(result["record_dir"]))
         append_line(self.log_path, json.dumps(record))
 
     def _observation(self, result: EnvResult) -> list[dict[str, Any]] | None:
