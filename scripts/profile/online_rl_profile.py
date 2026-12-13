@@ -336,6 +336,7 @@ def render(bundle):
         ("冷启动至采样，秒", by(lambda c, d: fmt(c["startup"]))),
         ("全程单卡 L20 仿真显存峰值，GiB", by(lambda c, d: fmt(c.get("simulator_peak_gib")))),
         ("等首个可训练组，秒", by(lambda c, d: fmt(d["sampling"]))),
+        ("等首个有效组时补采的组数", by(lambda c, d: int(c["filter_evictions"]))),
         ("　开场至首帧区间并集", by(lambda c, d: fmt(d["union"]["environment_open"]))),
         ("　生成请求区间并集", by(lambda c, d: fmt(d["union"]["generation"]))),
         ("　工具区间并集", by(lambda c, d: fmt(d["union"]["tool"]))),
@@ -353,7 +354,6 @@ def render(bundle):
         ("同步完成至尾段结束，秒", by(lambda c, d: fmt(d["tail"]["end"] - d["sync_end"]))),
         ("同步完成至首个新权重请求返回，秒", by(lambda c, d: (
             fmt(d["new_turn"] - d["sync_end"]) if d["new_turn"] is not None else "—"))),
-        ("首步筛掉的组数", by(lambda c, d: int(c["filter_evictions"]))),
         ("尾段截止前异常退出的局数", by(lambda c, d: sum(
             e["reason"] is None and e["end"] <= c["elapsed"] for e in d["events"]["episode_end"]
         ))),
@@ -468,7 +468,7 @@ def render(bundle):
       <h2>四种配置的完整 profiling 实测</h2>
       <p>每种配置从同一 27B SFT checkpoint 做一次真实全参数更新。各环境固定候选任务与初始状态顺序，每组 8 局，奖励无差异则补采。异步尾段只采样，串行尾段核对首个新权重生成。异步用 CPU AdamW，串行在 GPU 执行 AdamW，RoboDojo 串行只在 optimizer.step() 搬入状态。保留原先的 GPU 分工和仿真后端。</p>
       {table(headings, stages)}
-      <p class="note">采样子行在各自类型内按区间去重。模型、开场和工具可能并行，子行会重叠。生成请求在途含排队和暂停恢复。串行时跨越暂停窗口的在途请求，要结合响应返回数解读。工具内仿真往返是调用端区间，RoboDojo 的服务端耗时按调用 ID 关联，往返的其余时间含编解码、管道与 SSH 传输。首步墙钟不含尾段或冷启动。显存为每 5 秒采样的整卡最高值，异步模式的训练窗口也包含仍在工作的 rollout 卡。</p>
+      <p class="note">采样子行在各自类型内按区间去重。模型、开场和工具可能并行，子行会重叠。生成请求在途含排队和暂停恢复。串行时跨越暂停窗口的在途请求，要结合响应返回数解读。工具内仿真往返是调用端区间，RoboDojo 的服务端耗时按调用 ID 关联，往返的其余时间含编解码、管道与 SSH 传输。首步墙钟不含尾段或冷启动。补采已计入等待首个有效组的时间。RoboDojo 异步补采 1 组，串行首组通过。LIBERO 两边各补采 1 组。异步在 actor 更新期间预采的下一有效组单列于时间轴。显存为每 5 秒采样的整卡最高值，异步模式的训练窗口也包含仍在工作的 rollout 卡。</p>
       <h3>单次调用 P50 / P95 · 样本数</h3>
       {table(["耗时，秒"] + list(CASES.values()), samples)}
       <p class="note">短跑 P95 仅作参考。首 token 使用 vLLM 的首个可用尝试指标。入训轨迹吞吐按一个有效组及首步墙钟计算。LIBERO CPU 数为 5 秒区间内进程及直接子进程的核数均值。完整轨迹和配置见 <a href="online-rl-profiling-events.json">结构化事件包</a>。</p>
