@@ -191,6 +191,16 @@
       </ol>
       <p>加速机会和待验证假设列于实测小节。</p>
     </section>
+    <section id="actor-update-profiling">
+      <h2>补测方案 · Actor 更新耗时拆分</h2>
+      <p>四组实测已记录 actor 更新的总墙钟。4+4 异步下，LIBERO 为 238 秒，RoboDojo 为 296 秒，下一有效组均在更新期间采齐。这轮要量清楚前后向、FSDP 通信、CPU↔GPU 搬运和 AdamW 各花多少时间。更新后的 rollout 权重同步已有单独计时，继续单列。</p>
+      <ol>
+        <li><strong>先复跑一次固定输入的 actor 更新。</strong> 优先用 RoboDojo 4+4 异步的 actor 配置。复用已保存的入训 batch，或采集一次并保存 actor 所需张量，随后固定同一 checkpoint、8 条完整轨迹、loss 输入、分片及 offload 配置。不必重跑四组在线闭环。若复测 8 卡共卡路径，沿用其可运行的延迟加载配置和切换流程，用同一批数据，注明这会同时改变分片和优化器设备。</li>
+        <li><strong>记录各段起止与每卡显存峰值。</strong> 在真实更新路径标记进入训练与参数上卡、各 microbatch 前向与反向、梯度裁剪、<code>optimizer.step()</code> 和退出训练时的状态卸载。用短窗 profiler 区分前后向里的计算、FSDP all-gather / reduce-scatter 和拷贝。4 卡版区分梯度回 CPU 与 CPU AdamW。8 卡版分开记录 AdamW 状态上卡、GPU AdamW 和状态卸载。只测本次配置实际发生的阶段。</li>
+        <li><strong>保留关键路径和重叠。</strong> 以未加重型 trace 的 actor 总墙钟作基线。详细运行保留 CPU 与 CUDA 时间轴，避免在每个 microbatch 插入全局同步改变原有并行。汇报各 rank 时间及最慢 rank，标出通信和拷贝与计算的重叠。嵌套段与并发段单列，不能直接相加。首步若从 SFT 初始化优化器，注明状态是否已经存在，避免把首次分配当作每步搬运成本。</li>
+      </ol>
+      <p><strong>交付。</strong> 给出 actor 总墙钟和分层耗时表，标明各项是否重叠、传输方向、优化器执行设备、每步训练 token 数及显存峰值。附关键时间窗的截图或 trace 路径，用实测排序，判断优先优化前后向、通信还是 offload。</p>
+    </section>
     <section id="profiling-results">
       <h2>四种配置的完整 profiling 实测</h2>
       <p>每种配置从同一 27B SFT checkpoint 做一次真实全参数更新。各环境固定候选任务与初始状态顺序，每组 8 局，奖励无差异则补采。异步尾段只采样，串行尾段核对首个新权重生成。异步用 CPU AdamW，串行在 GPU 执行 AdamW，RoboDojo 串行只在 optimizer.step() 搬入状态。保留原先的 GPU 分工和仿真后端。</p>
