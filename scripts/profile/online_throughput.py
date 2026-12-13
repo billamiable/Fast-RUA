@@ -365,6 +365,48 @@ def render(bundle):
     def later_wall(case):
         return sum(s["seconds"] for s in later(case))
 
+    def corrected_rates(runs):
+        rates = []
+        for mode in runs:
+            wall = sum(later_wall(case) for case in mode)
+            rejected = sum(s["flat_during_wait"] for case in mode for s in later(case))
+            if not 0 <= rejected < wall:
+                raise ValueError("Invalid rejected-group wait time")
+            rates.append((groups_per_hour(wall - rejected, 2 * len(mode)), rejected))
+        return rates
+
+    repeated = bundle.get("libero_repeat", {})
+    pairings = [
+        ("RoboDojo", ("robodojo-async", "robodojo-serial"), (cases,)),
+        ("LIBERO 首轮", ("libero-async", "libero-serial"), (cases,)),
+    ]
+    if repeated:
+        pairings.extend([
+            ("LIBERO 倒序复测", ("libero-async", "libero-serial"), (repeated,)),
+            ("LIBERO 两轮合计", ("libero-async", "libero-serial"), (cases, repeated)),
+        ])
+    corrected_rows = []
+    corrected_ratios = []
+    for label, keys, rounds in pairings:
+        (async_rate, async_wait), (serial_rate, serial_wait) = corrected_rates(
+            [[trial[key] for trial in rounds] for key in keys]
+        )
+        ratio = async_rate / serial_rate
+        corrected_ratios.append(ratio)
+        corrected_rows.append((label, [
+            fmt(async_wait), fmt(serial_wait), fmt(async_rate), fmt(serial_rate), f"{ratio:.2f}×",
+        ]))
+    corrected_table = table([
+        "环境与轮次", "异步扣除等组时间 (s)", "同步扣除等组时间 (s)",
+        "异步校正组 / h", "同步校正组 / h", "异步 / 同步",
+    ], corrected_rows)
+    if all(ratio > 1 for ratio in corrected_ratios):
+        finding = "扣除补采等待后，RoboDojo 和 LIBERO 的异步吞吐均更高。"
+        if repeated:
+            finding += "LIBERO 倒序复测也得到相同方向。"
+    else:
+        finding = "各轮校正后的吞吐见下表。"
+
     topline = [
         ("冷启动至采样，秒", values(lambda c: fmt(c["startup_s"]))),
         ("FSDP 分片", values(lambda c: c["config"]["fsdp_size"])),
@@ -373,7 +415,7 @@ def render(bundle):
         ("第 1 步连续墙钟，秒", values(lambda c: fmt(c["steps"][0]["seconds"]))),
         ("第 2 步连续墙钟，秒", values(lambda c: fmt(c["steps"][1]["seconds"]))),
         ("第 3 步连续墙钟，秒", values(lambda c: fmt(c["steps"][2]["seconds"]))),
-        ("第 2–3 步有效组 / 小时", values(lambda c: fmt(groups_per_hour(later_wall(c), 2)))),
+        ("第 2–3 步实测有效组 / 小时", values(lambda c: fmt(groups_per_hour(later_wall(c), 2)))),
         ("第 2–3 步训练 token / 小时", values(lambda c: round(3600 * sum(s["actor_tokens"] for s in later(c)) / later_wall(c)))),
         ("第 2–3 步等有效组，秒", values(lambda c: fmt(sum(length(s["wait"]) for s in later(c))))),
         ("第 2–3 步 Actor，秒", values(lambda c: fmt(sum(length(s["actor"]) for s in later(c))))),
@@ -411,7 +453,6 @@ def render(bundle):
             f'第 2 步{step_comparison[0]}，第 3 步{step_comparison[1]}。</li>'
         )
 
-    repeated = bundle.get("libero_repeat", {})
     repeat_html = ""
     if repeated:
         repeat_data = []
@@ -490,7 +531,12 @@ def render(bundle):
             '主表只使用重跑的三个发布点。</p>'
         )
     return f'''    <section id="sync-vs-async-results">
-      <h2>实测 · 首步之后的同步与异步有效训练吞吐</h2>
+      <h2>首步之后的同步与异步吞吐 · 扣除补采等待</h2>
+      <p><strong>{finding}</strong></p>
+      <p>主指标估计每步直接取得有效组时的吞吐。以第 1 次权重发布完成到第 3 次发布完成的连续墙钟为分母，只扣除同奖励被筛组的采样区间与 replay 等组窗口相交的时间。相交区间取并集，与 actor 更新重叠的部分保留。每次试跑计 2 个实际完成更新并发布的有效组。LIBERO 合计用 4 个有效组除以两轮校正墙钟之和。</p>
+      {corrected_table}
+      <p class="note">这是基于已有时间轴的估计，保留了实际入训轨迹、策略版本和其他实测阶段耗时。比较对应本轮两套部署及其 FSDP 分片、AdamW 设备。</p>
+      <h3>含补采的实测时间轴与吞吐</h3>
       <p>每个环境内对齐 <code>Fast-RUA-27B-SFT@{revision}</code>、候选布局顺序、采样 seed、8 路仿真和组筛选。8 张 H20 均用于一次试跑，分离式异步以 4 张训和 4 张推，共卡同步在阶段之间切换 8 张卡。两套配置使用各自的 FSDP 分片与 AdamW 设备，共卡路径支持暂停后继续已有轨迹。</p>
       <ul>{comparison}</ul>
       {recovery_note}
