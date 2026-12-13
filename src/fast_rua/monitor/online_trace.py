@@ -11,6 +11,10 @@ def enabled():
     return bool(os.environ.get("FAST_RUA_TRACE_DIR"))
 
 
+def throughput_enabled():
+    return enabled() and os.environ.get("FAST_RUA_THROUGHPUT_TRACE") == "1"
+
+
 def emit(event, *, start=None, **fields):
     directory = os.environ.get("FAST_RUA_TRACE_DIR")
     if directory:
@@ -25,6 +29,10 @@ def observe_tail(trainer):
     """Observe after the final metric and before the runner cancels in-flight groups."""
     if not enabled():
         return
+    if throughput_enabled():
+        trainer.replay_buffer.trace_final_queue(trainer.global_steps)
+        return
+
     timeout = float(os.environ.get("FAST_RUA_TRACE_TAIL_S", "900"))
     start = time.time()
     deadline = time.monotonic() + timeout

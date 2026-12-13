@@ -13,7 +13,7 @@ from tensordict import TensorDict
 
 from fast_rua.envs.tool import EnvironmentTool
 from fast_rua.monitor.actor_profile import capture_actor_batch
-from fast_rua.monitor.online_trace import emit, enabled
+from fast_rua.monitor.online_trace import emit, enabled, throughput_enabled
 from fast_rua.trainer.initial_state_sampling import InitialStateDataLoader, InitialStateSampling, initial_state_key
 from fast_rua.trainer.replay_buffer import PearReplayBuffer
 from fast_rua.utils.logging_utils import get_logger
@@ -144,6 +144,11 @@ class SessionTrainerMixin(SessionCapMixin):
     @staticmethod
     def _capture_actor_batch(batch):
         capture_actor_batch(batch)
+
+    def on_train_begin(self):
+        if throughput_enabled():
+            emit("benchmark_sampling_start")
+        super().on_train_begin()
 
     def _update_actor(self, batch, metrics):
         start = time.time()

@@ -1,10 +1,11 @@
+import time
 from collections import Counter, defaultdict
 
 import numpy as np
 import transfer_queue as tq
 from transfer_queue import KVBatchMeta
 
-from fast_rua.monitor.online_trace import emit
+from fast_rua.monitor.online_trace import emit, throughput_enabled
 from fast_rua.trainer.initial_state_sampling import InitialStateSampling, initial_state_key
 from verl.trainer.ppo.v1.replay_buffer import ReplayBufferAsync
 from verl.utils import tensordict_utils as tu
@@ -44,7 +45,13 @@ class PearReplayBuffer(ReplayBufferAsync):
             raise ValueError("max_inflight_sessions_by_tool caps tools within max_inflight_sessions, which it requires")
 
     def sample(self, global_steps: int, partition_id: str, batch_size: int) -> tuple[KVBatchMeta, dict]:
+        trace = partition_id == "train" and throughput_enabled()
+        if trace:
+            start = time.time()
         batch, metrics = super().sample(global_steps, partition_id, batch_size)
+        if trace:
+            groups = sorted({key.split("_")[0] for key in batch.keys})
+            emit("groups_selected", start=start, step=global_steps, groups=groups, trajectories=len(batch.keys))
         metrics.update(self._pass_rate_metrics(partition_id))
         if self.initial_state_sampling is not None and partition_id == "train":
             metrics.update(
@@ -55,6 +62,22 @@ class PearReplayBuffer(ReplayBufferAsync):
             )
 
         return batch, metrics
+
+    def _evict_terminal_groups(self, global_steps, partition_id, eviction_reasons):
+        if partition_id == "train" and throughput_enabled():
+            for reason, groups in zip(("stale", "flat_reward", "failure"), eviction_reasons[:3], strict=True):
+                for group in sorted(groups):
+                    emit("group_evicted", group=group, reason=reason, step=global_steps)
+        return super()._evict_terminal_groups(global_steps, partition_id, eviction_reasons)
+
+    def trace_final_queue(self, global_steps):
+        start = time.time()
+        partition = "train"
+        self._sync_metadata_from_transfer_queue()
+        reasons = self._terminal_eviction_reasons(global_steps, partition)
+        ready = self._sampleable_terminal_keys(partition, reasons)
+        emit("benchmark_queue_snapshot", start=start, groups=sorted(ready),
+             pending=len(self.pending_keys[partition]), running=len(self.running_keys[partition]))
 
     def _sync_metadata_from_transfer_queue(self) -> None:
         self.prompt_tool_selections.clear()
