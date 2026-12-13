@@ -12,6 +12,7 @@ from omegaconf import DictConfig
 from tensordict import TensorDict
 
 from fast_rua.envs.tool import EnvironmentTool
+from fast_rua.monitor.actor_profile import capture_actor_batch
 from fast_rua.monitor.online_trace import emit, enabled
 from fast_rua.trainer.initial_state_sampling import InitialStateDataLoader, InitialStateSampling, initial_state_key
 from fast_rua.trainer.replay_buffer import PearReplayBuffer
@@ -139,6 +140,10 @@ class SessionTrainerMixin(SessionCapMixin):
 
     # verl's in-flight statuses and the one of a restored group still waiting for room under the session cap
     INFLIGHT_PROMPT_STATUSES = (*PPOTrainer.INFLIGHT_PROMPT_STATUSES, PearReplayBuffer.QUEUED_STATUS)
+
+    @staticmethod
+    def _capture_actor_batch(batch):
+        capture_actor_batch(batch)
 
     def _update_actor(self, batch, metrics):
         start = time.time()

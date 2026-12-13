@@ -7,6 +7,7 @@ import transfer_queue as tq
 from omegaconf import DictConfig, OmegaConf
 
 from fast_rua.agent_loop.manager import PearAgentLoopManager
+from fast_rua.monitor.actor_profile import ActorBatchCaptured
 from fast_rua.monitor.online_trace import observe_tail
 from fast_rua.rollout.server import PearVLLMReplica
 from fast_rua.trainer.trainer import PearSerialTrainer, PearTrainer
@@ -40,8 +41,12 @@ class PearTaskRunner(ABC):
             trainer = self.build_trainer(config)
             trainer.init()
             agent_loop_manager = self.build_agent_loop_manager(config, trainer)
-            trainer.fit(agent_loop_manager)
-            observe_tail(trainer)
+            try:
+                trainer.fit(agent_loop_manager)
+            except ActorBatchCaptured as saved:
+                logger.info("Captured actor input %s", saved)
+            else:
+                observe_tail(trainer)
             fit_succeeded = True
         finally:
             try:

@@ -1935,6 +1935,10 @@ class PPOTrainer(ABC):
         }
         batch.extra_info.update(extra_info)
 
+        capture = getattr(self, "_capture_actor_batch", None)
+        if capture is not None:
+            capture(batch)
+
         output: TensorDict = self.actor_rollout_wg.update_actor(batch)
         output = rename_dict(output["metrics"], "actor/")
         output["perf/mfu/actor"] = output.pop("actor/mfu")
