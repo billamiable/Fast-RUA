@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机器人 RL 后训练 · 工作流与加速机会</title>
+<style>
+:root{color-scheme:light;--bg:#f4f5f3;--paper:#fff;--ink:#151515;--muted:#505450;--line:#cdd1cb;--green:#76b900;--green-text:#477300;--sim:#487500;--infer:#007969;--train:#005dad;--warn:#835400}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 "NVIDIA Sans","PingFang SC","Microsoft YaHei",Arial,sans-serif}
+header{position:sticky;top:0;z-index:4;background:var(--paper);border-bottom:1px solid var(--line)}
+nav{max-width:1320px;margin:auto;display:flex;align-items:center;gap:8px;min-height:56px;padding:8px 20px;flex-wrap:wrap}
+nav a,button{border:1px solid var(--line);border-radius:4px;padding:4px 10px;color:inherit;background:var(--paper);text-decoration:none;font:inherit;cursor:pointer}
+nav a:hover,button:hover{border-color:var(--green-text)}
+nav a[aria-current=true],button[aria-pressed=true]{background:var(--green);color:var(--ink);border-color:var(--green)}
+nav .brand{font-weight:700;margin-right:auto}
+nav .nav-extra{display:flex;gap:8px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--sim);outline-offset:3px}
+main{width:min(1280px,calc(100% - 40px));margin:auto;padding:18px 0 54px;container-type:inline-size}
+.slide{scroll-margin-top:75px;margin:0 0 24px}
+.slide-frame{height:56.25cqw;padding:3.1cqw 4cqw;border:1px solid var(--line);background:var(--paper);font-size:1.45cqw;line-height:1.4}
+.paged main{width:min(1280px,calc(100% - 40px),max(760px,calc((100dvh - 124px) * 16 / 9)))}
+.paged .slide[hidden]{display:none}
+.kicker{margin:0;color:var(--green-text);font-size:.76em;font-weight:650;letter-spacing:.03em}
+h1,h2,h3,p,figure{margin:0}
+h1,h2{font-weight:650;line-height:1.18;margin:.22em 0 .25em;font-size:2em}
+h3{font-size:1em;margin-bottom:.33em}
+.lead{font-size:1.1em;color:var(--muted);max-width:49em}
+.figure,.stats,.next,.track{margin-top:1.15em}
+.flow{display:flex;align-items:stretch;gap:8px}
+.node{flex:1;min-width:0;border:1px solid var(--line);border-radius:4px;padding:.62em .65em;background:#fafbf9}
+.node strong{display:block;margin-bottom:3px}
+.node small,.subtle,figcaption,.foot{color:var(--muted);font-size:.83em}
+.node.sim{border-left:3px solid var(--green);background:#f7faef}
+.node.infer{border-left:3px solid #1dbba4;background:#f1faf8}
+.node.train{border-left:3px solid #0074df;background:#f2f7fd}
+.sim strong,.sim-label{color:var(--sim)}
+.infer strong,.infer-label{color:var(--infer)}
+.train strong,.train-label{color:var(--train)}
+.arrow{align-self:center;color:var(--muted);font-weight:bold}
+figcaption{margin-top:10px}
+.workflow{display:grid;grid-template-columns:minmax(7.5cqw,.65fr) minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1.15fr);gap:.45cqw 1.4cqw;margin-top:.55cqw}
+.workflow .label{align-self:center;font-weight:750}
+.workflow .node{position:relative;padding:.45em .6em}
+.workflow .node:not(:last-child)::after{content:"→" / "";position:absolute;left:100%;width:1.4cqw;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font-size:.72em;font-weight:650}
+.workflow.workflow-head{font-size:.84em;font-weight:700;color:var(--muted);margin-top:1.25em}
+.route + .route{border-top:1px solid var(--line);margin-top:7px;padding-top:7px}
+.route strong{margin-bottom:1px}
+.feedback{margin-top:9px;color:var(--muted);font-size:.86em}
+#p2 .resampling{margin-top:.55em;padding:.38em .7em;border-left:3px solid var(--green);background:#f7faef;font-size:.85em}
+#p2 .resampling p + p{margin-top:.3em}
+#p2 .resampling a{color:var(--muted);text-underline-offset:2px}
+#p5 .optimization{margin-top:.8em;padding-top:.55em}
+@media screen and (min-width:761px){
+ #p2 .slide-frame,#p5 .slide-frame{height:auto;min-height:56.25cqw}
+}
+.track{--track-columns:92px repeat(3,minmax(0,1fr));margin-top:24px}
+.track-context{display:flex;flex-wrap:wrap;gap:5px 18px;margin-top:.65em;color:var(--muted);font-size:.9em}
+.track-context strong{color:var(--ink)}
+#p3 .track{margin-top:.75em}
+#p3 .schedule-results{margin-top:.7em;gap:.7em;font-size:.84em}
+#p3 .schedule-results .node{padding:.48em .65em}
+#p3 .schedule-results p + p{margin-top:.32em}
+#p3 .schedule-results a{color:var(--muted);text-underline-offset:2px}
+@media screen and (min-width:761px){
+ #p3 .slide-frame{height:auto;min-height:56.25cqw}
+}
+.track-grid{display:grid;grid-template-columns:var(--track-columns);gap:7px 20px;align-items:stretch}
+.track .tick{font-size:.82em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:5px}
+.track h3{margin:.56em 0 .32em;font-size:1.06em}
+.track h3 small{margin-left:.6em;color:var(--muted);font-size:.84em;font-weight:400}
+.track .lane{align-self:center;font-size:.9em;font-weight:700}
+.track .node,.track .idle{padding:.32em .5em}
+.track .node strong{margin:0}
+.track .idle{display:flex;align-items:center;border:1px dashed var(--line);border-radius:4px;color:var(--muted)}
+.track .step-arrow{position:relative}
+.track .step-arrow::after{content:"→" / "";position:absolute;left:100%;top:50%;width:20px;transform:translateY(-50%);text-align:center;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{border-top:2px solid var(--green);padding:13px 0}
+.stat strong{display:block;color:var(--ink);font-size:1.7em;line-height:1.22;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:.84em}
+.next{border-left:3px solid var(--green);padding:5px 0 5px 13px}
+.pending{color:var(--warn);font-size:.88em;margin-top:11px}
+details{margin:7px 0 0;padding:0 3px;color:var(--muted);font-size:16px}
+summary{cursor:pointer;color:var(--green-text);font-size:.9em}
+details p{margin:9px 0 0;max-width:76ch}
+.foot{margin-top:12px}
+.foot a{color:inherit;text-underline-offset:3px}
+.foot a:hover{color:var(--ink)}
+.questions{margin:.9em 0 0;padding:0;list-style:none}
+.questions li{position:relative;padding-left:1em;margin:.28em 0}
+.questions li::before{content:"";position:absolute;left:0;top:.56em;width:.35em;height:.35em;background:var(--green)}
+.reference{margin-top:1.15em;border-top:1px solid var(--line);padding-top:.7em}
+.reference figcaption{margin:0 0 .4em}
+.reference img{display:block;width:100%;height:auto;margin:1em auto 0}
+.compare .node{padding:.55em .75em}
+.compare p{font-size:.87em}
+.compare p + p{margin-top:.3em}
+.slide-table{margin-top:1em}
+.slide-table figcaption{margin:0 0 .35em;color:var(--ink);font-size:.9em;font-weight:700}
+.comparison-table{width:100%;border-collapse:collapse;font-size:.88em}
+.comparison-table th,.comparison-table td{padding:.35em .65em;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.comparison-table thead{background:#f4f6f1}
+.comparison-table tbody th{white-space:nowrap}
+.sim-notes{margin-top:.8em;gap:.8em;font-size:.87em}
+.sim-notes h3{margin-bottom:.35em}
+.sim-notes p + p{margin-top:.24em}
+#p4 .compare,#p4 .slide-table,#p4 .sim-notes{margin-top:.7em}
+#p4 .sim-notes .node{padding:.45em .65em}
+#p4 .experiment-scope{margin-top:.65em;padding:.5em .7em;border-left:3px solid var(--green);background:#f7faef;font-size:.85em}
+#p4 .experiment-scope h3{margin-bottom:.2em}
+#p4 .experiment-scope p + p{margin-top:.24em}
+#p4 .experiment-scope a{color:var(--muted);text-underline-offset:2px}
+@media screen and (min-width:761px){
+ #p4 .slide-frame{height:auto;min-height:56.25cqw}
+}
+.profile{margin-top:1.12em}
+.profile h3{margin:0 0 .55em}
+.profile-row{display:grid;grid-template-columns:6.6em minmax(0,1fr) 5.8em;gap:.65em;align-items:center;margin:.38em 0}
+.profile-row strong:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar-track{height:1.34em;background:#f0f2ef;display:flex;border-radius:3px;overflow:hidden}
+.bar-track span{flex:0 0 var(--share);background:var(--bar-color);border-right:1px solid white}
+.bar-infer{--bar-color:#16877b}
+.bar-sim{--bar-color:#76a91f}
+.bar-train{--bar-color:#1476c5}
+.bar-other{--bar-color:#9aa59e}
+.bar-start{--bar-color:#688528}
+.bar-tool{--bar-color:#8564a3}
+.bar-sync{--bar-color:#657083}
+.profile-key{display:flex;flex-wrap:wrap;align-items:center;gap:.18em 1.05em;margin-top:.55em;color:var(--muted);font-size:.82em}
+.profile-key span::before{content:"";display:inline-block;width:.65em;height:.65em;margin-right:.38em;background:var(--bar-color)}
+.profile-note{color:var(--muted);font-size:.86em;margin-top:.4em}
+.rollout-baseline{margin-top:.55em;font-size:.88em}
+.rollout-overlap{margin-top:.75em}
+.rollout-overlap h3{margin-bottom:.38em}
+.rollout-timeline{display:grid;grid-template-columns:7.6em minmax(0,1fr);gap:.38em .65em;align-items:center;font-size:.92em}
+.timeline-axis,.timeline-lane{position:relative}
+.timeline-axis{grid-column:2;height:1.45em;color:var(--muted);font-size:.83em}
+.timeline-axis span{position:absolute;left:var(--at);transform:translateX(-50%);white-space:nowrap}
+.timeline-axis span:first-child{transform:none}
+.timeline-axis span:last-child{transform:translateX(-100%)}
+.timeline-label{font-weight:650;line-height:1.2}
+.timeline-label small{display:block;margin-top:.2em;color:var(--muted);font-size:.82em;font-weight:400}
+.timeline-lane{height:1.65em;border-bottom:1px solid var(--line);background:#f5f6f4}
+.timeline-guide{position:absolute;inset:0 auto 0 var(--at);border-left:1px solid #dce0da}
+.timeline-event{position:absolute;left:var(--from);width:var(--length);top:.19em;height:.85em;background:var(--bar-color);font-style:normal}
+.timeline-event.bar-sim{top:1.09em;height:.32em}
+.timeline-trainer .timeline-event{top:0;height:100%;display:grid;place-items:center;font-size:.83em;color:#fff;white-space:nowrap;overflow:hidden}
+.timeline-trainer .bar-other{background:#e1e5df;color:var(--ink)}
+.timeline-actor-key{display:none}
+.timeline-detail{margin-top:.45em;font-size:.86em}
+.rollout-overlap figcaption{margin-top:.35em}
+.optimization h3{margin-bottom:.4em}
+#p7 .optimization,#p8 .optimization{margin-top:.6em;padding-top:.4em}
+.optimization{margin-top:1.25em;padding-top:.75em;border-top:1px solid var(--line)}
+.optimization .node{font-size:.87em;padding:.45em .65em}
+.optimization .node p + p{margin-top:.4em}
+.optimization .node small{display:block;margin-top:.45em}
+.profile-pair{margin-top:.9em;gap:.75em}
+.profile-pair .node{padding:.48em .65em;font-size:.9em}
+.profile-pair .node strong{margin:0 0 .2em}
+.profile-action{margin-top:.95em}
+.profile-missing{margin-top:.45em;color:var(--warn);font-size:.84em}
+.profile-missing a{color:var(--muted);text-underline-offset:2px}
+#p9 .policy-summary{margin-top:.9em;gap:.7em}
+#p9 .policy-summary .node{padding:.55em .7em;font-size:.91em}
+#p9 .opportunities{margin-top:1.05em}
+#p9 .opportunities h3{margin-bottom:.45em}
+#p9 .opportunities .comparison-table th,#p9 .opportunities .comparison-table td{padding:.48em .65em}
+#p9 .opportunities .comparison-table td:first-of-type{width:26%;font-weight:650}
+#p9 .next{margin-top:.8em;font-size:.88em}
+@media screen and (min-width:761px){
+ #p9 .slide-frame{height:auto;min-height:56.25cqw}
+}
+.js-only{display:none}
+.enhanced .js-only{display:inline-block}
+@media(max-width:760px){
+ .workflow{grid-template-columns:1fr 1fr;column-gap:8px}.workflow .label{grid-column:1/-1;margin-top:7px}.workflow.workflow-head,.workflow .node::after{display:none}
+ .track{--track-columns:54px repeat(3,minmax(0,1fr));font-size:.76em}
+ .track-grid{gap:5px 7px}
+ .track .step-arrow::after{display:none}
+ .track .node,.track .idle{padding:5px}
+ .flow{flex-wrap:wrap}.flow .node{min-width:110px}
+ .two{grid-template-columns:1fr}
+ .profile-row{grid-template-columns:4.4em minmax(0,1fr) 4.3em;font-size:.9em}
+ .rollout-timeline{grid-template-columns:5.5em minmax(0,1fr);font-size:.8em}
+ .timeline-axis span:nth-child(2n):not(:last-child){display:none}
+ .timeline-trainer .timeline-event span{display:none}
+ .timeline-actor-key{display:inline-block}
+ nav .brand{flex-basis:100%}
+ main,.paged main{width:calc(100% - 24px);padding:14px 0 55px}
+ .slide-frame{height:auto;padding:20px;font-size:16px}
+ h1,h2{font-size:1.75em}
+ .slide{scroll-margin-top:125px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{
+ body,main,.paged main{background:#fff;width:100%;max-width:none;margin:0;padding:0}header,details,.js-only{display:none!important}
+ .slide,.paged .slide[hidden]{display:block!important;margin:0;break-after:page}
+ .slide-frame{height:56.25cqw;padding:3.1cqw 4cqw;border:0;font-size:1.45cqw}
+ .slide:last-child{break-after:auto}.lead{color:var(--ink)}.node{background:#f6f8f4}
+ .workflow{grid-template-columns:minmax(80px,.65fr) minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1.15fr)}
+ .workflow{column-gap:14px}.workflow .label{grid-column:auto;margin:0}.workflow-head{display:grid}.two{grid-template-columns:1fr 1fr}
+ .workflow .node::after{display:block;width:14px}
+ .flow{flex-wrap:nowrap}.flow .node{min-width:0}
+ h1,h2{font-size:2em}
+ @page{size:320mm 180mm;margin:0}
+}
+</style>
+<header>
+  <nav aria-label="演示导航">
+    <span class="brand">机器人 RL 后训练</span>
+    <a href="#p1" aria-label="第 1 页 闭环">1</a><a href="#p2" aria-label="第 2 页 三套工作流">2</a><a href="#p3" aria-label="第 3 页 同步与异步训推">3</a><a href="#p4" aria-label="第 4 页 仿真路径">4</a><a href="#p5" aria-label="第 5 页 PEAR LIBERO">5</a><a href="#p6" aria-label="第 6 页 PEAR RoboDojo">6</a><a href="#p7" aria-label="第 7 页 Fast-RUA LIBERO">7</a><a href="#p8" aria-label="第 8 页 Fast-RUA RoboDojo">8</a><a href="#p9" aria-label="第 9 页 总结与加速机会">9</a>
+    <span class="nav-extra"><button type="button" class="js-only" id="mode" aria-pressed="false">演示模式</button><button type="button" class="js-only" id="print">打印</button></span>
+  </nav>
+</header>
+<main>
+<section class="slide" id="p1" aria-labelledby="title1">
+  <div class="slide-frame">
+    <p class="kicker">01 / 09 · 总览</p>
+    <h1 id="title1">机器人 RL 后训练</h1>
+    <p class="lead">从 VeRL-VLA 的连续动作策略，到 PEAR 的位姿推理和 Fast-RUA 的代码策略。</p>
+    <ul class="questions">
+      <li><strong>工作流有什么变化？</strong> 对照三种方法的仿真、推理和训练，看数据怎么流转。</li>
+      <li><strong>时间花在哪里？</strong> 用 LIBERO 和 RoboDojo 的实测定位采样与训练的瓶颈。</li>
+      <li><strong>哪些经验可以复用？</strong> 从训推重叠、环境常驻和独立 reset 里找能验证的提速机会。</li>
+    </ul>
+    <figure class="reference">
+      <figcaption><strong>VeRL-VLA DSRL 时间轴</strong> · 原 webinar 的 4 张仿真卡 + 4 张模型卡配置</figcaption>
+      <img src="data:image/png;base64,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" width="1628" height="227" alt="仿真和模型两条时间轴。采样时，A/B 两组环境在同一批仿真卡上交替步进，与模型推理重叠。采样结束后，模型卡执行 160 次 SAC 更新，仿真卡空闲。">
+    </figure>
+    <div class="two profile-pair">
+      <div class="node sim"><strong>采样窗口 · 20 轮／stage</strong><p>A/B 在同一批仿真卡上交替步进，同时模型卡为另一组做推理。</p></div>
+      <div class="node train"><strong>训练窗口 · 160 次 SAC 更新</strong><p>采样结束后，模型卡切到训练，仿真卡空闲。</p></div>
+    </div>
+    <p class="profile-note">原图仅展示前 4 轮采样，采样和训练的绘制长度不按实际耗时比例。</p>
+  </div>
+  <details><summary>候选讲稿</summary><p>先看我们以前在 VeRL-VLA 测过的 DSRL 时间轴。采样期间，仿真和推理在不同的 GPU 上交错进行。采样窗口结束后，模型卡切到训练，仿真卡空闲。今天我想看的，是把直接出动作块的策略换成会推理或会写代码的策略之后，这条闭环的时间花到哪里了，以及我们之前做的哪些系统工作还能复用。</p></details>
+</section>
+
+<section class="slide" id="p2" aria-labelledby="title2">
+  <div class="slide-frame">
+    <p class="kicker">02 / 09 · 工作流</p>
+    <h2 id="title2">从模型输出到机器人动作</h2>
+    <p class="lead">动作块可直接送入环境，JSON 要先解析，代码要先执行。只有发出控制动作的路径才推进仿真。</p>
+    <div class="workflow workflow-head figure" aria-hidden="true"><span></span><span class="infer-label">模型输出</span><span>解析或执行</span><span class="sim-label">环境与工具反馈</span><span class="train-label">训练示例</span></div>
+    <div class="workflow">
+      <div class="label">VeRL-VLA</div>
+      <div class="node infer"><strong>连续动作块</strong><small>动作头直接输出数值张量</small></div>
+      <div class="node"><strong>传给环境</strong><small>动作适配后直接执行</small></div>
+      <div class="node sim"><strong>环境步进</strong><small>执行动作块，返回观测、奖励和终止信号</small></div>
+      <div class="node train"><strong>FPO · 动作块 GAE</strong><small>DSRL · replay buffer + SAC</small></div>
+    </div>
+    <div class="workflow">
+      <div class="label">PEAR</div>
+      <div class="node infer"><strong>文本 token</strong><small>推理后生成 JSON 动作</small></div>
+      <div class="node"><strong>解析 JSON</strong><small>提取并校验位姿和夹爪指令</small></div>
+      <div class="node sim"><strong>环境步进</strong><small>控制器执行动作并取回观测，终局给奖励</small></div>
+      <div class="node train"><strong>GRPO</strong><small>同组完整轨迹的终局奖励用于比较</small></div>
+    </div>
+    <div class="workflow">
+      <div class="label">Fast-RUA</div>
+      <div class="node infer"><strong>Python 代码</strong><small>一段代码可以包含多次工具调用</small></div>
+      <div class="node"><strong>执行代码</strong><small>提取代码后交给 harness，按代码调用工具</small></div>
+      <div class="node sim"><div class="route"><strong>定位／测量</strong><small><code>find</code> / <code>measure</code> 用已有观测做感知，仿真保持当前状态</small></div><div class="route"><strong>移动／夹爪</strong><small><code>goto</code> 等运动工具下发控制，环境步进</small></div></div>
+      <div class="node train"><strong>GRPO</strong><small>同组完整轨迹的终局奖励用于比较</small></div>
+    </div>
+    <p class="feedback">观测回到下一轮推理。Fast-RUA 也可以把仅感知得到的文字和图像送回模型。</p>
+    <div class="resampling">
+      <p><strong>GRPO 补采</strong> · 一组 8 局全成或全败，组内奖励相同，需要整组重采。</p>
+      <p><strong><a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#sync-vs-async-results" title="第 2–3 步短跑，LIBERO 合并两轮">Fast-RUA 平均补采组数／更新</a></strong> · LIBERO 异步 <b>1.5</b>、同步 <b>0.5</b>。RoboDojo 异步 <b>0</b>、同步 <b>1.0</b>。</p>
+      <p><strong><a href="https://github.com/billamiable/pear/blob/2ea4995/docs/performance/pear-segmented-profile.html#libero-first-update-detail">PEAR 单次试跑</a></strong> · LIBERO 全败组采了 <b>3 小时 21 分</b>才被筛掉，其中等组 <b>3 小时 14 分</b>。</p>
+    </div>
+  </div>
+  <details><summary>候选讲稿与 FPO 备查</summary>
+    <p>VeRL-VLA 的动作头直接出数值动作块，PEAR 先从模型输出的 token 里解析出 JSON 动作。两条路径拿到动作后，都需要环境适配层执行，并返回观测和任务反馈。Fast-RUA 的模型输出是一段可以执行的代码。代码可能只是调 find 和 measure，利用已有观测定位物体，也可能调用 goto 或夹爪工具，此时才会推进仿真。一段代码内可以把两类操作串起来。</p>
+    <p>VeRL-VLA 也有 PPO 风格的 FPO。它采所有并行环境当前 rollout window 的动作块，按每条时间序列的奖励和价值估计做 GAE，再用新旧 flow-matching loss 构造 PPO 风格的裁剪目标。环境轨迹可以批量收集，也可以跨多个 window 才完成一次 episode。PEAR 和 Fast-RUA 的这两个 GRPO 配方则按同一任务和初始状态成组，等完整轨迹结束后比较终局奖励。FPO 这条路径不会因为同一批轨迹的最终奖励一样就按 GRPO 的规则整组筛掉。</p>
+    <p>这些配方用二值终局奖励做组内比较。候选组全成或全败时，就筛掉再采。Fast-RUA 最新对照里，LIBERO 各四次更新，异步筛掉六组，同步筛掉两组。RoboDojo 各两次更新，异步筛掉零组，同步筛掉两组。每组八局，其中部分推理和仿真可与 Actor 更新重叠，所以补采组数和额外墙钟要分别看。PEAR 的早期 LIBERO 试跑出现过全成和全败组。正式复测中，LIBERO 和 RoboDojo 各完成两步，两次有效组均一次通过。</p>
+  </details>
+</section>
+
+<section class="slide" id="p3" aria-labelledby="title3">
+  <div class="slide-frame">
+    <p class="kicker">03 / 09 · 调度</p>
+    <h2 id="title3">同步与异步训推</h2>
+    <p class="lead">同步等 V1 发布再采下一组。异步在 Actor 更新 V0 → V1 时，先用已发布的 V0 采下一组。</p>
+    <p class="track-context"><span><strong>V0</strong> · SFT 初始策略</span><span><strong>V1 / V2</strong> · 第 1 / 2 次 Actor 更新后的策略</span></p>
+    <figure>
+      <div class="track" aria-label="同步与异步训推流程对照，时间从左到右">
+        <div class="track-grid">
+          <span></span><span class="tick">采首组</span><span class="tick">Actor 更新期间</span><span class="tick">V1 发布与下一步</span>
+        </div>
+        <h3 id="sync-heading">同步 <small>同一批 8 张 H20 轮流跑推理和训练</small></h3>
+        <div class="track-grid" role="group" aria-labelledby="sync-heading">
+          <span class="lane infer-label">采样</span><div class="node infer step-arrow"><strong>V0 采 A 组</strong></div><div class="idle step-arrow">暂停采样，等待 V1</div><div class="node infer"><strong>V1 开始采 B 组</strong></div>
+          <span class="lane train-label">训练</span><div class="idle step-arrow">等待 A 组</div><div class="node train step-arrow"><strong>用 A 组将 V0 更新为 V1</strong></div><div class="node train"><strong>发布 V1，等待 B 组</strong></div>
+        </div>
+        <h3 id="async-heading">异步 <small>4 张 H20 跑推理 + 4 张 H20 跑训练</small></h3>
+        <div class="track-grid" role="group" aria-labelledby="async-heading">
+          <span class="lane infer-label">采样</span><div class="node infer step-arrow"><strong>V0 采 A 组</strong></div><div class="node infer step-arrow"><strong>V0 提前采 B 组</strong></div><div class="node infer"><strong>加载 V1，继续采样</strong></div>
+          <span class="lane train-label">训练</span><div class="idle step-arrow">等待 A 组</div><div class="node train step-arrow"><strong>用 A 组将 V0 更新为 V1</strong></div><div class="node train"><strong>用 B 组将 V1 更新为 V2</strong></div>
+        </div>
+      </div>
+      <figcaption>B 组可能跨过 V1 发布，轨迹可包含 V0 和 V1 的采样结果。采齐并通过筛选后可用于下一步。Fast-RUA 默认允许采样策略最多落后 4 个版本。</figcaption>
+    </figure>
+    <div class="two schedule-results">
+      <div class="node train">
+        <h3>Fast-RUA · 4+4 异步吞吐更高</h3>
+        <p>有效组吞吐相对 8 卡同步，LIBERO <b>1.51×</b>，RoboDojo <b>1.88×</b>。<small>第 2–3 步，扣除补采等待后的估计。</small></p>
+        <p>4 卡持续批处理可服务当前 8 路采样，Actor 更新期间还能采下一组。<small><a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#sync-vs-async-results">实测对照</a></small></p>
+      </div>
+      <div class="node infer">
+        <h3>PEAR · 先测 4+4 异步</h3>
+        <p><a href="https://arxiv.org/html/2611.18562v2#A1">论文采用全异步</a>。<a href="https://github.com/mit-han-lab/pear/blob/31fd1cf2052c6fc989579ee77c8046d47fc0a5eb/examples/models/qwen3_8_27b_pear/train/README.md#hardware">公开配方</a>的推理卡 / 训练卡分配如下。</p>
+        <p><small>阶段 1–2 · H100 <b>192 / 64</b>，GB300 <b>96 / 32</b><br>阶段 3 · H100 <b>128 / 64</b>，GB300 <b>72 / 32</b>（仿真卡另计）</small></p>
+        <p>8 卡同步可能缩短采样，整组仍受末局长生成影响。单次实验耗时长，预期提速有限，暂缓同步对照。</p>
+      </div>
+    </div>
+  </div>
+  <details><summary>候选讲稿</summary>
+    <p>两套配置都用八张 H20。同步是八张卡轮流做采样和训练，等 V1 发布后才继续采下一组。异步是四张卡做第 1 次更新时，另外四张卡仍用 V0 提前采样。V1 发布后，未结束的轨迹可以继续用新权重。第 2 次更新同理，Actor 从 V1 更新到 V2，采样端先用 V1，等 V2 发布后再切换。PEAR 实测中，推理服务在同一套 TP4 卡上切换权重，有些在途动作的生成跨过了 V1 发布。</p>
+    <p>比较的是每小时有多少个组真正完成训练和权重发布。我们看第 2、3 步，在实际墙钟里只扣掉同奖励被筛组与等组窗口重叠的部分，和 Actor 更新重叠的时间照计。LIBERO 合并两轮是 12.87 对 8.50 组每小时，RoboDojo 是 11.02 对 5.88。LIBERO 含补采的倒序复测接近持平，说明补采量会影响实际墙钟。</p>
+    <p>推理侧，两边都用 vLLM 的 continuous batching。一些局在等工具和仿真时，其他局还能推理。先前 profiling 里，四卡和八卡的单次推理请求中位数都在七秒上下。这说明当前负载下四卡能接住这批请求，单请求延迟也要和总 token 吞吐分别看。连续批处理各贡献了多少，需要同轨迹、同负载的对照。</p>
+    <p>训练侧，同一份轨迹重放时，LIBERO 的 Actor 更新约 216 秒对 343 秒，RoboDojo 约 196 秒对 202 秒，都是四卡在前。LIBERO 八卡的未覆盖 NCCL 时间明显更长，RoboDojo 差得很小。跨卡通信能解释一部分 LIBERO 的差距，FSDP 分片、AdamW 执行位置和显存管理也一起变化。</p>
+    <p>PEAR 论文采用全异步，公开配方的推理卡约为训练卡的 2 到 3 倍。我们的 8 卡短跑先做 4+4 异步，LIBERO 和 RoboDojo 分别有约 92% 和 87% 的墙钟在等组。8 卡同步可以在采样阶段多给推理一些卡。若用两个 TP4 副本，主要收益是并发，最后一局的长生成未必会缩短。只有采样省下的时间超过失去的重叠和训推切换成本，整步才会更快。考虑到两步短跑就需要数小时，且当前预期收益有限，先保留异步结果，暂缓同步对照。</p>
+  </details>
+</section>
+
+<section class="slide" id="p4" aria-labelledby="title4">
+  <div class="slide-frame">
+    <p class="kicker">04 / 09 · 仿真</p>
+    <h2 id="title4">VLM 后训练的仿真选择</h2>
+    <div class="two figure compare">
+      <div class="node sim">
+        <strong>LIBERO · MuJoCo + Mesa</strong>
+        <p>标准 Panda 任务，方便做可复现的 RL 配方对照。</p>
+        <p><b>本次配置</b> · 8 路 CPU 环境并行，MuJoCo 步进，Mesa 渲染。</p>
+      </div>
+      <div class="node sim">
+        <strong>RoboDojo · Isaac Sim / Isaac Lab</strong>
+        <p>覆盖双臂、精度和场景泛化，支持 GPU 批量仿真。</p>
+        <p><b>本次配置</b> · 8 张 L20，每卡 1 个 Isaac App、1 路环境。</p>
+      </div>
+    </div>
+    <figure class="slide-table">
+      <figcaption>论文公布的训练和评测环境</figcaption>
+      <table class="comparison-table">
+        <thead><tr><th scope="col">工作</th><th scope="col">LIBERO</th><th scope="col">RoboDojo</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">PEAR</th><td>先在 3 个 suite 做 RL，再扩到 4 个</td><td><strong>继续做 RL</strong> · General Pickup、Align Blocks</td></tr>
+          <tr><th scope="row">Fast-RUA</th><td>4 个 suite 做在线 GRPO</td><td>采 SFT 示范，评测 SFT checkpoint</td></tr>
+          <tr><th scope="row">Neso</th><td>LIBERO-Spatial 做 RL</td><td>双臂零样本评测</td></tr>
+        </tbody>
+      </table>
+    </figure>
+    <div class="two sim-notes">
+      <div class="node">
+        <h3>PEAR 为什么只训两个 RoboDojo 任务？</h3>
+        <p><b>学习信号</b> · 多数任务起步近零成功，先训 LIBERO，再挑迁移后有成功信号的任务。</p>
+        <p><b>算力预算</b> · 长序列生成与更新、Isaac 仿真都占 GPU，限制了任务覆盖。</p>
+      </div>
+      <div class="node">
+        <h3>Fast-RUA 怎么接入 RoboDojo 在线 RL？</h3>
+        <p>复用官方评测环境，通过跨节点桥接将动作、观测和终局奖励接入现有 GRPO 训练器。</p>
+      </div>
+    </div>
+    <aside class="experiment-scope" aria-labelledby="experiment-scope4">
+      <h3 id="experiment-scope4">本次实验规模与限制</h3>
+      <p><b>本次短跑</b> · PEAR 和 Fast-RUA 在两套环境均为每步 <b>1 个有效组 × 8 局</b>，筛掉的候选组另计。</p>
+      <p><b>公开配方</b> · <a href="https://arxiv.org/html/2611.18562v2#A1">PEAR</a> 与 <a href="https://github.com/billamiable/Fast-RUA/blob/435f524/rl/configs/libero_qwen27b.yaml">Fast-RUA（LIBERO）</a>每步 <b>128 个有效组 × 8 局</b>。本次验证流程和耗时，多组并发吞吐待测。</p>
+    </aside>
+  </div>
+  <details><summary>候选讲稿</summary>
+    <p>LIBERO 提供标准的 Panda 操作任务，适合固定初始条件做对照。RoboDojo 提供双臂和更复杂的物体、场景。PEAR 和 Fast-RUA 的实测都是八路环境并行。LIBERO 在 CPU 上做物理步进和相机渲染，RoboDojo 在八张 L20 上各用一个 Isaac App 跑一路。</p>
+    <p>这三篇论文都在 LIBERO 做在线 RL，只有 PEAR 还报告了 RoboDojo 在线 RL。它先用基础模型偶尔能成功的 LIBERO 任务建立能力，再到 RoboDojo 选两个已经有学习信号的任务。原因是二值奖励下，如果一组尝试全失败，就没法用组内奖励差来更新。另外，作者的 GPU 资源也限制了任务覆盖。多轮生成、长序列更新，以及 Isaac 仿真都需要算力。</p>
+    <p>Fast-RUA 的论文用 RoboDojo 采示范和评测，公开的 GRPO 训练配方是在 LIBERO。我们复用 RoboDojo 的评测环境，把动作、观测和成败信号接进 Fast-RUA 已有的在线训练链路。这样训练器可以像在 LIBERO 上一样收轨迹和做更新，第八页就是这套接入跑出的结果。</p>
+    <p>后面四页的每次 Actor 更新都只取一个通过筛选的组，也就是八局。两套公开配方里，一次更新要等 128 个有效组，共 1,024 局。我们先用单组验证在线闭环和时间分布。扩大组数之后的推理排队、等组长尾和训练吞吐还要另外测。</p>
+  </details>
+</section>
+
+<section class="slide" id="p5" aria-labelledby="title5">
+  <div class="slide-frame">
+    <p class="kicker">05 / 09</p>
+    <h2 id="title5">PEAR × LIBERO · 异步采样与训练</h2>
+    <p class="lead">4 张 H20 推理（TP4）＋ 4 张 H20 训练 · H20 节点 CPU 仿真 · 每步 1 组、每组 8 局</p>
+
+    <figure class="rollout-overlap">
+      <h3>两步在线异步训练 · 约 270 分钟，92.1% 在等有效组</h3>
+      <div class="rollout-timeline" role="img" aria-label="按实测墙钟绘制。采样与 Actor 更新重叠。第 2 版发布后，经 327.39 秒观察到首个完整动作。">
+        <div class="timeline-axis"><span style="--at:0.00000%">0</span><span style="--at:22.22428%">60</span><span style="--at:44.44856%">120</span><span style="--at:66.67284%">180</span><span style="--at:88.89712%">240</span><span style="--at:100%">270 分</span></div>
+        <span class="timeline-label">采样<small>末局与续采</small></span>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:22.22428%"></i>
+          <i class="timeline-guide" style="--at:44.44856%"></i>
+          <i class="timeline-guide" style="--at:66.67284%"></i>
+          <i class="timeline-guide" style="--at:88.89712%"></i>
+          <i class="timeline-event bar-infer" style="--from:0.110134%;--length:54.598574%;box-shadow:inset -1px 0 white" title="第 1 组末局从开场到终局"><span>第 1 组 · 最晚完成的一局</span></i><i class="timeline-event bar-infer" style="--from:54.719449%;--length:40.465722%;box-shadow:inset -1px 0 white" title="第 2 组末局从开场到终局"><span>第 2 组 · 最晚完成的一局</span></i><i class="timeline-event bar-infer" style="--from:95.200235%;--length:2.702226%;--bar-color:#69b3a9" title="第 2 次 Actor 更新期间，已记录的采样调用覆盖整个更新窗口。"></i>
+          <i class="timeline-event bar-sync" style="--from:97.978887%;--length:2.021113%;background:transparent;border:1px dashed var(--bar-color)" title="V2 发布到首个完整 V2 动作返回的观测窗口"></i>
+        </div>
+        <span class="timeline-label">训练器</span>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:22.22428%"></i>
+          <i class="timeline-guide" style="--at:44.44856%"></i>
+          <i class="timeline-guide" style="--at:66.67284%"></i>
+          <i class="timeline-guide" style="--at:88.89712%"></i>
+          <i class="timeline-event bar-other" style="--from:0.000000%;--length:54.719326%" title="第 1 次等有效组 · 8863.71 秒"><span>等第 1 组 · 148 分</span></i><i class="timeline-event bar-other" style="--from:57.849986%;--length:37.348952%" title="第 2 次等有效组 · 6049.97 秒"><span>等第 2 组 · 101 分</span></i><i class="timeline-event bar-train" style="--from:54.720746%;--length:3.051579%" title="第 1 次 Actor 更新 · 494.31 秒"><span>1</span></i><i class="timeline-event bar-train" style="--from:95.200235%;--length:2.702226%" title="第 2 次 Actor 更新 · 437.72 秒"><span>2</span></i><i class="timeline-event bar-sync" style="--from:57.772386%;--length:0.072167%" title="发布 V1 · 11.69 秒"></i><i class="timeline-event bar-sync" style="--from:97.902460%;--length:0.076427%" title="发布 V2 · 12.38 秒"></i><i class="timeline-event bar-sync" style="--from:97.978887%;--length:2.021113%" title="V2 发布至首个全程用 V2 生成的完整动作返回"><span>V2</span></i>
+        </div>
+      </div>
+      <div class="profile-key"><span class="bar-infer">每组最后一局</span><span class="bar-infer" style="--bar-color:#69b3a9">第 2 次更新期间继续采样</span><span class="bar-train">Actor 更新</span><span class="bar-other" style="--bar-color:#e1e5df">等有效组</span><span class="bar-sync">V2 首动作观测窗</span></div>
+      <figcaption>实测第 2 组中有动作的生成跨过 V1 发布，先用 V0，切换后用 V1。虚线标出 V2 发布到首次核验全程用 V2 的动作返回，约 5.5 分钟。</figcaption>
+    </figure>
+
+    <table class="comparison-table" aria-label="两次 Actor 更新与并行采样">
+      <thead><tr><th scope="col">训练步</th><th scope="col">等有效组</th><th scope="col">Actor 更新</th><th scope="col">更新期间的采样权重</th><th scope="col">Actor 更新期间完成的采样交互</th><th scope="col">权重发布</th></tr></thead>
+      <tbody>
+          <tr><th scope="row">第 1 步</th><td>147.7 分</td><td>8.2 分</td><td>V0</td><td>26 次</td><td>V1 · 11.7 秒</td></tr>
+          <tr><th scope="row">第 2 步</th><td>100.8 分</td><td>7.3 分</td><td>V1</td><td>3 次</td><td>V2 · 12.4 秒</td></tr>
+      </tbody>
+    </table>
+
+    <div class="optimization">
+      <div class="two">
+        <div class="node infer">
+          <strong>单轮交互 · 164.07 秒</strong>
+          <div class="bar-track" role="img" aria-label="模型 155.69 秒，动作后处理 0.02 秒，仿真往返 8.37 秒">
+            <span class="bar-infer" style="--share:94.89242%"></span>
+            <span class="bar-tool" style="--share:0.01219%"></span>
+            <span class="bar-sim" style="--share:5.10148%"></span>
+          </div>
+          <p class="profile-note">模型 155.69 秒 · 动作解析与后处理 0.02 秒 · 仿真往返 8.37 秒</p>
+          <small>284 轮的中位代表轮 · P95 627.70 秒</small>
+          <small><b>仿真实现</b> · LIBERO 等模型时释放场景，让其他局复用 worker。下轮重建并回放历史。RoboDojo 在局内保留场景。</small>
+        </div>
+        <div class="node">
+          <strong>优化机会</strong>
+          <p>固定任务和初始状态，缩短 thinking 预算，测成功率和整组就绪时间。</p>
+          <small>首组末局共 28 轮，单局模型调用累计约 144 分钟。</small>
+        </div>
+      </div>
+    </div>
+    <p class="profile-note">LIBERO Goal task 9 · trial 0 · BF16 / xhigh · <a href="https://github.com/billamiable/pear/blob/2ea4995/docs/performance/pear-segmented-profile.html#libero-online-two-step">在线实测与逐事件时间轴</a></p>
+  </div>
+  <details><summary>候选讲稿</summary>
+    <p>两步各收了八局，首组 5 局成功、次组 4 局成功。两次更新都有采样重叠，更新窗口内均无整局结束。这里的交互数按跨八路环境的「模型出动作、仿真执行、返回新观测」计。第 2 组最先完成的 30 次交互中，26 次生成全程用 V0，3 次横跨 V1 发布，1 次全程用 V1。V2 发布后约 327 秒核验到一次全程用 V2 的动作。全窗口中位代表轮约 164 秒，首组单独看约 159 秒，模型调用是主体。</p>
+    <p>优先缩短生成长尾。也可以验证在第 300 个控制步立即终止，是否能省掉额外生成并保持相同的终局奖励。随后可固定任务、初始状态和生成预算，对照 4+4 异步与 8 卡分阶段，比较推理时间节省、失去的重叠和角色切换开销。旧的 28 秒参考来自 LIBERO Spatial 的 8 卡采样，任务和部署均不同。</p>
+  </details>
+</section>
+
+<section class="slide" id="p6" aria-labelledby="title6">
+  <div class="slide-frame">
+    <p class="kicker">06 / 09</p>
+    <h2 id="title6">PEAR × RoboDojo · 异步采样与训练</h2>
+    <p class="lead">4 张 H20 推理（TP4）＋ 4 张 H20 训练 · 独立 L20 节点跑 Isaac · 每步 1 组、每组 8 局</p>
+
+    <figure class="rollout-overlap">
+      <h3>两步在线异步训练 · 约 144 分钟，87.4% 在等有效组</h3>
+      <div class="rollout-timeline" role="img" aria-label="按实测墙钟绘制。采样与 Actor 更新重叠。第 2 版发布后，经 304.30 秒观察到首个完整动作。">
+        <div class="timeline-axis"><span style="--at:0.00000%">0</span><span style="--at:20.86117%">30</span><span style="--at:41.72234%">60</span><span style="--at:62.58352%">90</span><span style="--at:83.44469%">120</span><span style="--at:100%">144 分</span></div>
+        <span class="timeline-label">采样<small>末局与续采</small></span>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:20.86117%"></i>
+          <i class="timeline-guide" style="--at:41.72234%"></i>
+          <i class="timeline-guide" style="--at:62.58352%"></i>
+          <i class="timeline-guide" style="--at:83.44469%"></i>
+          <i class="timeline-event bar-infer" style="--from:0.198297%;--length:52.954000%;box-shadow:inset -1px 0 white" title="第 1 组末局从开场到终局"><span>第 1 组 · 最晚完成的一局</span></i><i class="timeline-event bar-infer" style="--from:53.182546%;--length:39.621972%;box-shadow:inset -1px 0 white" title="第 2 组末局从开场到终局"><span>第 2 组 · 最晚完成的一局</span></i><i class="timeline-event bar-infer" style="--from:92.833608%;--length:3.498998%;--bar-color:#69b3a9" title="第 2 次 Actor 更新期间，已记录的采样调用覆盖整个更新窗口。"></i>
+          <i class="timeline-event bar-sync" style="--from:96.473419%;--length:3.526581%;background:transparent;border:1px dashed var(--bar-color)" title="V2 发布到首个完整 V2 动作返回的观测窗口"></i>
+        </div>
+        <span class="timeline-label">训练器</span>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:20.86117%"></i>
+          <i class="timeline-guide" style="--at:41.72234%"></i>
+          <i class="timeline-guide" style="--at:62.58352%"></i>
+          <i class="timeline-guide" style="--at:83.44469%"></i>
+          <i class="timeline-event bar-other" style="--from:0.000000%;--length:53.181966%" title="第 1 次等有效组 · 4588.79 秒"><span>等第 1 组 · 76 分</span></i><i class="timeline-event bar-other" style="--from:58.625110%;--length:34.205137%" title="第 2 次等有效组 · 2951.38 秒"><span>等第 2 组 · 49 分</span></i><i class="timeline-event bar-train" style="--from:53.185443%;--length:5.294218%" title="第 1 次 Actor 更新 · 456.81 秒"><span>1</span></i><i class="timeline-event bar-train" style="--from:92.833608%;--length:3.498998%" title="第 2 次 Actor 更新 · 301.91 秒"><span>2</span></i><i class="timeline-event bar-sync" style="--from:58.479777%;--length:0.135714%" title="发布 V1 · 11.71 秒"></i><i class="timeline-event bar-sync" style="--from:96.332606%;--length:0.140813%" title="发布 V2 · 12.15 秒"></i><i class="timeline-event bar-sync" style="--from:96.473419%;--length:3.526581%" title="V2 发布至首个全程用 V2 生成的完整动作返回"><span>V2</span></i>
+        </div>
+      </div>
+      <div class="profile-key"><span class="bar-infer">每组最后一局</span><span class="bar-infer" style="--bar-color:#69b3a9">第 2 次更新期间继续采样</span><span class="bar-train">Actor 更新</span><span class="bar-other" style="--bar-color:#e1e5df">等有效组</span><span class="bar-sync">V2 首动作观测窗</span></div>
+      <figcaption>实测第 2 组中有动作的生成跨过 V1 发布，先用 V0，切换后用 V1。虚线标出 V2 发布到首次核验全程用 V2 的动作返回，约 5.1 分钟。</figcaption>
+    </figure>
+
+    <table class="comparison-table" aria-label="两次 Actor 更新与并行采样">
+      <thead><tr><th scope="col">训练步</th><th scope="col">等有效组</th><th scope="col">Actor 更新</th><th scope="col">更新期间的采样权重</th><th scope="col">Actor 更新期间完成的采样交互</th><th scope="col">权重发布</th></tr></thead>
+      <tbody>
+          <tr><th scope="row">第 1 步</th><td>76.5 分</td><td>7.6 分</td><td>V0</td><td>7 次</td><td>V1 · 11.7 秒</td></tr>
+          <tr><th scope="row">第 2 步</th><td>49.2 分</td><td>5.0 分</td><td>V1</td><td>2 次</td><td>V2 · 12.2 秒</td></tr>
+      </tbody>
+    </table>
+
+    <div class="optimization">
+      <div class="two">
+        <div class="node infer">
+          <strong>单轮交互 · 88.05 秒</strong>
+          <div class="bar-track" role="img" aria-label="模型 87.80 秒，动作后处理 0.01 秒，仿真往返 0.24 秒">
+            <span class="bar-infer" style="--share:99.71607%"></span>
+            <span class="bar-tool" style="--share:0.01136%"></span>
+            <span class="bar-sim" style="--share:0.27257%"></span>
+          </div>
+          <p class="profile-note">模型 87.80 秒 · 动作解析与后处理 0.01 秒 · 仿真往返 0.24 秒</p>
+          <small>297 轮的中位代表轮 · P95 433.88 秒 · 场景请求到首帧中位 47 秒</small>
+        </div>
+        <div class="node">
+          <strong>优化机会</strong>
+          <p>优先缩短长生成，观察成功率和整组长尾。扩并发时再测每卡多环境的收益。</p>
+          <small>首组末局共 23 轮，单局模型调用累计约 75 分钟。</small>
+        </div>
+      </div>
+    </div>
+    <p class="profile-note">Align Blocks · ARX X5 · layout 0 · BF16 / xhigh · <a href="https://github.com/billamiable/pear/blob/2ea4995/docs/performance/pear-segmented-profile.html#robodojo-online-two-step">在线实测与逐事件时间轴</a></p>
+  </div>
+  <details><summary>候选讲稿</summary>
+    <p>两步各收了八局，首组 6 局成功、次组 5 局成功。交互数按返回新观测计，Actor 更新期间没有完整结束的局。第 2 组最先完成的 100 次交互中，7 次生成全程用 V0，8 次横跨 V1 发布，85 次全程用 V1。V2 发布后约 304 秒核验到一次全程用 V2 的动作。与上一页相比，首组少等约 71 分钟，主要差在最后一局的模型生成。两页的任务和部署各有差异。</p>
+    <p>每局开场和局内步进是两项。正常在线首批从请求场景到首帧的中位数约 47 秒，局内代表轮的 Isaac 往返约 0.24 秒。同一轮模型调用约 88 秒，其中约 87 秒是 decode。GPU 仿真常驻和提高单卡环境密度值得测，尤其在扩并发时；就这次负载而言，优先缩短模型生成。旧结果的 86 分 25 秒采样与约 20 分钟离线更新来自分开运行。首次 Actor 更新中，四张训练卡连续为零的采样首末相隔 18.2 秒，具体原因需要 GPU trace。</p>
+  </details>
+</section>
+
+<section class="slide" id="p7" aria-labelledby="title7">
+  <div class="slide-frame">
+    <p class="kicker">07 / 09</p>
+    <h2 id="title7">Fast-RUA × LIBERO · 异步采样与训练</h2>
+    <p class="lead">4+4 张 H20 异步训推，本机 CPU 跑 8 路 LIBERO。Profiling 短跑每步用 1 个有效组（8 局）。</p>
+    <p class="rollout-baseline">两步短跑共 13 分 21 秒，Actor 更新占 58%。官方 LIBERO 配方每步用 128 个有效组。</p>
+    <figure class="rollout-overlap">
+      <h3 id="overlap7">首步实测 · 每组只画最后完成的一局</h3>
+      <div class="rollout-timeline" role="img" aria-label="以首个有效组提交为零点。首组最后完成的一局耗时 119 秒。随后 Actor 更新 238 秒，与下一组最后完成的一局重叠约 156 秒。">
+        <div class="timeline-axis"><span style="--at:0.0000%">0</span><span style="--at:18.1818%">100</span><span style="--at:36.3636%">200</span><span style="--at:54.5455%">300</span><span style="--at:72.7273%">400</span><span style="--at:90.9091%">500</span><span style="--at:100.0000%">550 秒</span></div>
+        <div class="timeline-label">训练器<small>整步 · 4 张 H20</small></div>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-other" style="--from:0.0000%;--length:21.9187%" title="等首个有效组 · 0.00–120.55 秒"><span>等首组可训练</span></i>
+          <i class="timeline-event bar-train" style="--from:21.9187%;--length:43.3082%" title="Actor 更新 · 120.55–358.75 秒"><span>Actor 更新 238 秒</span></i>
+          <i class="timeline-event bar-sync" style="--from:65.2273%;--length:2.5799%" title="权重同步 · 358.75–372.94 秒"></i>
+        </div>
+        <div class="timeline-label">采样 · 首组<small>最后完成的一局</small></div>
+        <div class="timeline-lane">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-start" style="--from:0.0154%;--length:1.3753%" title="环境开场 · 0.08–7.65 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:1.4009%;--length:1.1936%" title="模型推理（含排队） · 第 1 轮 · 7.70–14.27 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:2.7804%;--length:1.4974%" title="模型推理（含排队） · 第 2 轮 · 15.29–23.53 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:4.5141%;--length:1.4357%" title="模型推理（含排队） · 第 3 轮 · 24.83–32.72 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:6.0527%;--length:1.3819%" title="模型推理（含排队） · 第 4 轮 · 33.29–40.89 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:7.6100%;--length:1.4093%" title="模型推理（含排队） · 第 5 轮 · 41.85–49.61 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:9.0645%;--length:1.2725%" title="模型推理（含排队） · 第 6 轮 · 49.86–56.85 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:10.4955%;--length:1.2837%" title="模型推理（含排队） · 第 7 轮 · 57.73–64.79 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:11.8208%;--length:1.1851%" title="模型推理（含排队） · 第 8 轮 · 65.01–71.53 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:13.2363%;--length:1.2790%" title="模型推理（含排队） · 第 9 轮 · 72.80–79.83 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:14.7926%;--length:0.8497%" title="模型推理（含排队） · 第 10 轮 · 81.36–86.03 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:15.9659%;--length:1.7311%" title="模型推理（含排队） · 第 11 轮 · 87.81–97.33 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:17.7571%;--length:1.3114%" title="模型推理（含排队） · 第 12 轮 · 97.66–104.88 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:19.1136%;--length:1.5097%" title="模型推理（含排队） · 第 13 轮 · 105.13–113.43 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:20.6668%;--length:0.9787%" title="模型推理（含排队） · 第 14 轮 · 113.67–119.05 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:2.6363%;--length:0.1375%" title="Python 工具执行 · 第 1 轮 · 14.50–15.26 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:4.3118%;--length:0.1951%" title="Python 工具执行 · 第 2 轮 · 23.72–24.79 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:6.0122%;--length:0.0316%" title="Python 工具执行 · 第 3 轮 · 33.07–33.24 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:7.4580%;--length:0.1420%" title="Python 工具执行 · 第 4 轮 · 41.02–41.80 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:9.0530%;--length:0.0050%" title="Python 工具执行 · 第 5 轮 · 49.79–49.82 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:10.3683%;--length:0.1182%" title="Python 工具执行 · 第 6 轮 · 57.03–57.68 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:11.8107%;--length:0.0047%" title="Python 工具执行 · 第 7 轮 · 64.96–64.98 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:13.0419%;--length:0.1863%" title="Python 工具执行 · 第 8 轮 · 71.73–72.75 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:14.5471%;--length:0.2387%" title="Python 工具执行 · 第 9 轮 · 80.01–81.32 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:15.7014%;--length:0.2591%" title="Python 工具执行 · 第 10 轮 · 86.36–87.78 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:17.7300%;--length:0.0187%" title="Python 工具执行 · 第 11 轮 · 97.52–97.62 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:19.1010%;--length:0.0053%" title="Python 工具执行 · 第 12 轮 · 105.06–105.08 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:20.6544%;--length:0.0051%" title="Python 工具执行 · 第 13 轮 · 113.60–113.63 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:21.6789%;--length:0.0363%" title="Python 工具执行 · 第 14 轮 · 119.23–119.43 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:4.3128%;--length:0.0557%" title="仿真往返 · 23.72–24.03 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:4.3697%;--length:0.0735%" title="仿真往返 · 24.03–24.44 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:7.4588%;--length:0.0536%" title="仿真往返 · 41.02–41.32 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:7.5132%;--length:0.0758%" title="仿真往返 · 41.32–41.74 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:10.3692%;--length:0.0305%" title="仿真往返 · 57.03–57.20 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:10.4002%;--length:0.0796%" title="仿真往返 · 57.20–57.64 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:13.0425%;--length:0.0090%" title="仿真往返 · 71.73–71.78 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:13.0518%;--length:0.0442%" title="仿真往返 · 71.79–72.03 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:13.0969%;--length:0.0709%" title="仿真往返 · 72.03–72.42 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:14.5847%;--length:0.0427%" title="仿真往返 · 80.22–80.45 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:14.6280%;--length:0.0175%" title="仿真往返 · 80.45–80.55 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:14.6460%;--length:0.0502%" title="仿真往返 · 80.55–80.83 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:14.6971%;--length:0.0823%" title="仿真往返 · 80.83–81.29 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.7024%;--length:0.1121%" title="仿真往返 · 86.36–86.98 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.8165%;--length:0.0874%" title="仿真往返 · 86.99–87.47 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:20.6574%;--length:0.0010%" title="仿真往返 · 113.62–113.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:21.6798%;--length:0.0341%" title="仿真往返 · 119.24–119.43 秒"></i>
+        </div>
+        <div class="timeline-label">采样 · 下一组<small>最后完成的一局</small></div>
+        <div class="timeline-lane">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-start" style="--from:21.8882%;--length:1.2769%" title="环境开场 · 120.38–127.41 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:23.1854%;--length:0.9249%" title="模型推理（含排队） · 第 1 轮 · 127.52–132.61 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:24.2406%;--length:1.4557%" title="模型推理（含排队） · 第 2 轮 · 133.32–141.33 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:25.7591%;--length:2.9795%" title="模型推理（含排队） · 第 3 轮 · 141.68–158.06 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:29.0323%;--length:2.0691%" title="模型推理（含排队） · 第 4 轮 · 159.68–171.06 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:31.1380%;--length:0.9786%" title="模型推理（含排队） · 第 5 轮 · 171.26–176.64 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:32.3600%;--length:1.5269%" title="模型推理（含排队） · 第 6 轮 · 177.98–186.38 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:34.1128%;--length:1.8384%" title="模型推理（含排队） · 第 7 轮 · 187.62–197.73 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:36.0597%;--length:3.4149%" title="模型推理（含排队） · 第 8 轮 · 198.33–217.11 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:39.5172%;--length:1.6424%" title="模型推理（含排队） · 第 9 轮 · 217.34–226.38 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:41.4425%;--length:1.6257%" title="模型推理（含排队） · 第 10 轮 · 227.93–236.88 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:43.3452%;--length:3.0922%" title="模型推理（含排队） · 第 11 轮 · 238.40–255.41 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:46.4911%;--length:1.2543%" title="模型推理（含排队） · 第 12 轮 · 255.70–262.60 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:48.0194%;--length:1.1751%" title="模型推理（含排队） · 第 13 轮 · 264.11–270.57 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:49.3464%;--length:0.8360%" title="模型推理（含排队） · 第 14 轮 · 271.41–276.00 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:24.1741%;--length:0.0593%" title="Python 工具执行 · 第 1 轮 · 132.96–133.28 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:25.7290%;--length:0.0211%" title="Python 工具执行 · 第 2 轮 · 141.51–141.63 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:28.7735%;--length:0.2506%" title="Python 工具执行 · 第 3 轮 · 158.25–159.63 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:31.1263%;--length:0.0050%" title="Python 工具执行 · 第 4 轮 · 171.19–171.22 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:32.1520%;--length:0.1995%" title="Python 工具执行 · 第 5 轮 · 176.84–177.93 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:33.9208%;--length:0.1835%" title="Python 工具执行 · 第 6 轮 · 186.56–187.57 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:35.9839%;--length:0.0685%" title="Python 工具执行 · 第 7 轮 · 197.91–198.29 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:39.4995%;--length:0.0149%" title="Python 工具执行 · 第 8 轮 · 217.25–217.33 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:41.1853%;--length:0.2494%" title="Python 工具执行 · 第 9 轮 · 226.52–227.89 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:43.1009%;--length:0.2151%" title="Python 工具执行 · 第 10 轮 · 237.06–238.24 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:46.4656%;--length:0.0217%" title="Python 工具执行 · 第 11 轮 · 255.56–255.68 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:47.7708%;--length:0.2451%" title="Python 工具执行 · 第 12 轮 · 262.74–264.09 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:49.2275%;--length:0.1152%" title="Python 工具执行 · 第 13 轮 · 270.75–271.39 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:50.2123%;--length:0.0486%" title="Python 工具执行 · 第 14 轮 · 276.17–276.44 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:28.7767%;--length:0.0344%" title="仿真往返 · 158.27–158.46 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:28.8122%;--length:0.0828%" title="仿真往返 · 158.47–158.92 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:31.1283%;--length:0.0019%" title="仿真往返 · 171.21–171.22 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.1529%;--length:0.0745%" title="仿真往返 · 176.84–177.25 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.2285%;--length:0.0872%" title="仿真往返 · 177.26–177.74 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.9216%;--length:0.0538%" title="仿真往返 · 186.57–186.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.9762%;--length:0.0947%" title="仿真往返 · 186.87–187.39 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.5025%;--length:0.0068%" title="仿真往返 · 217.26–217.30 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.5097%;--length:0.0039%" title="仿真往返 · 217.30–217.32 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:41.1862%;--length:0.0789%" title="仿真往返 · 226.52–226.96 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:41.2663%;--length:0.0826%" title="仿真往返 · 226.96–227.42 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:43.1022%;--length:0.0354%" title="仿真往返 · 237.06–237.26 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:43.1383%;--length:0.0169%" title="仿真往返 · 237.26–237.35 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:43.1557%;--length:0.0651%" title="仿真往返 · 237.36–237.71 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:43.2218%;--length:0.0886%" title="仿真往返 · 237.72–238.21 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4666%;--length:0.0022%" title="仿真往返 · 255.57–255.58 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4690%;--length:0.0034%" title="仿真往返 · 255.58–255.60 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4726%;--length:0.0032%" title="仿真往返 · 255.60–255.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4760%;--length:0.0034%" title="仿真往返 · 255.62–255.64 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4797%;--length:0.0032%" title="仿真往返 · 255.64–255.66 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:46.4831%;--length:0.0026%" title="仿真往返 · 255.66–255.67 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:47.7717%;--length:0.0601%" title="仿真往返 · 262.74–263.07 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:47.8327%;--length:0.1030%" title="仿真往返 · 263.08–263.65 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:47.9373%;--length:0.0731%" title="仿真往返 · 263.65–264.06 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:49.2289%;--length:0.0353%" title="仿真往返 · 270.76–270.95 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:49.2648%;--length:0.0742%" title="仿真往返 · 270.96–271.36 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:50.2131%;--length:0.0360%" title="仿真往返 · 276.17–276.37 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:50.2497%;--length:0.0102%" title="仿真往返 · 276.37–276.43 秒"></i>
+        </div>
+      </div>
+      <div class="profile-key"><span class="bar-start">开场到首帧</span><span class="bar-infer">模型推理（含排队）</span><span class="bar-tool">Python 工具执行</span><span class="bar-sim">仿真往返（细条）</span><span class="bar-sync">权重同步</span><span class="bar-train timeline-actor-key">Actor 更新</span></div>
+      <p class="timeline-detail"><b>首组这局 119 秒</b>，开场 8 秒，14 轮推理共 101 秒，工具执行 8 秒（含仿真往返 5 秒）。</p>
+      <figcaption>从首个有效组提交开始计时，跳过此前被筛掉的候选组。下一组这局与 Actor 更新重叠约 <b>156 秒</b>。空白处其他局仍可能在采样。</figcaption>
+    </figure>
+    <div class="optimization">
+      <h3>优化机会</h3>
+      <div class="two">
+        <div class="node train">
+          <strong>训练侧先减少显存分配等待</strong>
+          <p>4+4 异步用 CPU AdamW。首步更新的 238 秒内，训推两侧 H20 单卡显存最高 <b>76.2 GiB</b>。</p>
+          <small>CPU 保存 AdamW 状态并更新权重，GPU 执行前向和反向。</small>
+          <small>4 卡重放中，最慢 rank 在显存分配和映射期间约 <b>61 秒</b>无 GPU 活动。原 8 卡同步配置在第 2 步反向报 CUDA OOM。</small>
+        </div>
+        <div class="node">
+          <strong>采样侧优先减少模型往返</strong>
+          <p>图中首组这局发了 14 次模型请求，平均每次约 <b>7.2 秒</b>。可以测减少模型交互轮数或缩短每轮响应能省多少。</p>
+          <small>两步基线分别补采 0 组和 1 组。</small>
+        </div>
+      </div>
+    </div>
+    <p class="profile-note"><a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#profiling-results">逐事件 trace</a> · <a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#actor-update-results">Actor 重放</a> · 单卡显存每 5 秒采样一次。</p>
+  </div>
+  <details><summary>候选讲稿</summary><p>LIBERO 的两步异步基线里，Actor 更新占墙钟过半。另取一组真实入训轨迹重放更新，最慢 rank 在显存分配和映射等调用期间约有 61 秒没有 GPU 活动，其中不少发生在前向。CPU AdamW 的调用窗口里，GPU 也空闲了约 22 秒。</p><p>CPU AdamW 把优化器状态和权重更新放在 CPU 上以节省显存，前向和反向仍在 GPU 上。</p><p>这些异步实测跑通了。OOM 发生在其他试跑中。四卡训练把 AdamW 放在 GPU 上时曾在优化器更新报 OOM。LIBERO 的八卡同步原配置也在第二步反向报 OOM，开启延迟加载 AdamW 状态后完成了三步对照。同一批轨迹换八卡重放时，虽然 GPU 计算变快，显存管理期间的 GPU 空闲仍增加到约 119 秒。</p><p>两步异步基线的整卡峰值，训练侧为 82.1 GiB（含共卡的 SAM3），推理侧为 73.5 GiB。图上标注的是另一次单步 profiling 的更新窗口。</p></details>
+</section>
+
+<section class="slide" id="p8" aria-labelledby="title8">
+  <div class="slide-frame">
+    <p class="kicker">08 / 09</p>
+    <h2 id="title8">Fast-RUA × RoboDojo · 异步采样与训练</h2>
+    <p class="lead">4+4 张 H20 异步训推，8 张 L20 各跑 1 个 Isaac App。Profiling 短跑每步用 1 个有效组（8 局）。</p>
+    <p class="rollout-baseline">两步短跑共 25 分 24 秒，等有效组占 71%。本次验证单卡单环境接入，多组并发吞吐待测。</p>
+    <figure class="rollout-overlap">
+      <h3 id="overlap8">首步实测 · 选取两组正常收尾的轨迹</h3>
+      <div class="rollout-timeline" role="img" aria-label="以首个有效组提交为零点。首组最后完成的一局耗时 233 秒。Actor 更新 296 秒。下一组首发局中最晚正常完成的一局，与更新重叠约 125 秒。">
+        <div class="timeline-axis"><span style="--at:0.0000%">0</span><span style="--at:18.1818%">100</span><span style="--at:36.3636%">200</span><span style="--at:54.5455%">300</span><span style="--at:72.7273%">400</span><span style="--at:90.9091%">500</span><span style="--at:100.0000%">550 秒</span></div>
+        <div class="timeline-label">训练器<small>整步 · 4 张 H20</small></div>
+        <div class="timeline-lane timeline-trainer">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-other" style="--from:0.0000%;--length:42.6996%" title="等首个有效组 · 0.00–234.85 秒"><span>等首组可训练</span></i>
+          <i class="timeline-event bar-train" style="--from:42.6996%;--length:53.7655%" title="Actor 更新 · 234.85–530.56 秒"><span>Actor 更新 296 秒</span></i>
+          <i class="timeline-event bar-sync" style="--from:96.4656%;--length:3.3090%" title="权重同步 · 530.56–548.76 秒"></i>
+        </div>
+        <div class="timeline-label">采样 · 首组<small>最后完成的一局</small></div>
+        <div class="timeline-lane">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-start" style="--from:0.0111%;--length:13.3933%" title="环境开场 · 0.06–73.72 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:13.4152%;--length:0.8451%" title="模型推理（含排队） · 第 1 轮 · 73.78–78.43 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:14.4552%;--length:1.2115%" title="模型推理（含排队） · 第 2 轮 · 79.50–86.17 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:16.5762%;--length:1.3340%" title="模型推理（含排队） · 第 3 轮 · 91.17–98.51 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:18.2421%;--length:0.6131%" title="模型推理（含排队） · 第 4 轮 · 100.33–103.70 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:19.0928%;--length:0.8317%" title="模型推理（含排队） · 第 5 轮 · 105.01–109.59 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:20.1066%;--length:1.7389%" title="模型推理（含排队） · 第 6 轮 · 110.59–120.15 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:21.9149%;--length:1.8241%" title="模型推理（含排队） · 第 7 轮 · 120.53–130.56 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:23.8826%;--length:1.2845%" title="模型推理（含排队） · 第 8 轮 · 131.35–138.42 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:25.7102%;--length:0.7134%" title="模型推理（含排队） · 第 9 轮 · 141.41–145.33 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:26.8114%;--length:0.8299%" title="模型推理（含排队） · 第 10 轮 · 147.46–152.03 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:27.8424%;--length:0.9108%" title="模型推理（含排队） · 第 11 轮 · 153.13–158.14 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:28.8773%;--length:1.4950%" title="模型推理（含排队） · 第 12 轮 · 158.82–167.05 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:30.5971%;--length:1.7613%" title="模型推理（含排队） · 第 13 轮 · 168.28–177.97 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:33.2849%;--length:1.1829%" title="模型推理（含排队） · 第 14 轮 · 183.07–189.57 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:34.8424%;--length:0.5674%" title="模型推理（含排队） · 第 15 轮 · 191.63–194.75 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:35.4853%;--length:1.7524%" title="模型推理（含排队） · 第 16 轮 · 195.17–204.81 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:38.0856%;--length:1.5409%" title="模型推理（含排队） · 第 17 轮 · 209.47–217.95 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:40.8975%;--length:1.2602%" title="模型推理（含排队） · 第 18 轮 · 224.94–231.87 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:14.2902%;--length:0.1582%" title="Python 工具执行 · 第 1 轮 · 78.60–79.47 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:15.6993%;--length:0.8716%" title="Python 工具执行 · 第 2 轮 · 86.35–91.14 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:17.9438%;--length:0.2951%" title="Python 工具执行 · 第 3 轮 · 98.69–100.31 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:18.9261%;--length:0.1652%" title="Python 工具执行 · 第 4 轮 · 104.09–105.00 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:19.9573%;--length:0.1407%" title="Python 工具执行 · 第 5 轮 · 109.77–110.54 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:21.8826%;--length:0.0243%" title="Python 工具执行 · 第 6 轮 · 120.35–120.49 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:23.7724%;--length:0.1064%" title="Python 工具执行 · 第 7 轮 · 130.75–131.33 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:25.1982%;--length:0.5044%" title="Python 工具执行 · 第 8 轮 · 138.59–141.36 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:26.4578%;--length:0.3462%" title="Python 工具执行 · 第 9 轮 · 145.52–147.42 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:27.6728%;--length:0.1665%" title="Python 工具执行 · 第 10 轮 · 152.20–153.12 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:28.7847%;--length:0.0796%" title="Python 工具执行 · 第 11 轮 · 158.32–158.75 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:30.4049%;--length:0.1817%" title="Python 工具执行 · 第 12 轮 · 167.23–168.23 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:32.3888%;--length:0.8880%" title="Python 工具执行 · 第 13 轮 · 178.14–183.02 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:34.5017%;--length:0.3386%" title="Python 工具执行 · 第 14 轮 · 189.76–191.62 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:35.4349%;--length:0.0415%" title="Python 工具执行 · 第 15 轮 · 194.89–195.12 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:37.2757%;--length:0.8044%" title="Python 工具执行 · 第 16 轮 · 205.02–209.44 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:39.6529%;--length:1.2366%" title="Python 工具执行 · 第 17 轮 · 218.09–224.89 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:42.1828%;--length:0.2120%" title="Python 工具执行 · 第 18 轮 · 232.01–233.17 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.7302%;--length:0.0262%" title="仿真往返 · 86.52–86.66 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.7567%;--length:0.0253%" title="仿真往返 · 86.66–86.80 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.7823%;--length:0.0263%" title="仿真往返 · 86.80–86.95 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.8090%;--length:0.0267%" title="仿真往返 · 86.95–87.10 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.8361%;--length:0.0254%" title="仿真往返 · 87.10–87.24 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.8617%;--length:0.0255%" title="仿真往返 · 87.24–87.38 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.8875%;--length:0.0251%" title="仿真往返 · 87.38–87.52 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.9129%;--length:0.0254%" title="仿真往返 · 87.52–87.66 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.9385%;--length:0.0255%" title="仿真往返 · 87.66–87.80 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.9643%;--length:0.0253%" title="仿真往返 · 87.80–87.94 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:15.9899%;--length:0.0332%" title="仿真往返 · 87.94–88.13 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.0234%;--length:0.0255%" title="仿真往返 · 88.13–88.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.0492%;--length:0.0493%" title="仿真往返 · 88.27–88.54 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.0988%;--length:0.0251%" title="仿真往返 · 88.54–88.68 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.1242%;--length:0.0250%" title="仿真往返 · 88.68–88.82 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.1495%;--length:0.0249%" title="仿真往返 · 88.82–88.96 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.1747%;--length:0.0251%" title="仿真往返 · 88.96–89.10 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.2001%;--length:0.0251%" title="仿真往返 · 89.10–89.24 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.2255%;--length:0.0251%" title="仿真往返 · 89.24–89.38 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.2509%;--length:0.0250%" title="仿真往返 · 89.38–89.52 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.2762%;--length:0.0250%" title="仿真往返 · 89.52–89.66 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.3015%;--length:0.0367%" title="仿真往返 · 89.66–89.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.3385%;--length:0.0254%" title="仿真往返 · 89.86–90.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.3642%;--length:0.0260%" title="仿真往返 · 90.00–90.15 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:16.3905%;--length:0.0253%" title="仿真往返 · 90.15–90.29 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:17.9621%;--length:0.0257%" title="仿真往返 · 98.79–98.93 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:17.9881%;--length:0.0252%" title="仿真往返 · 98.93–99.07 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.0134%;--length:0.0250%" title="仿真往返 · 99.07–99.21 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.0385%;--length:0.0252%" title="仿真往返 · 99.21–99.35 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.0640%;--length:0.0253%" title="仿真往返 · 99.35–99.49 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.0899%;--length:0.0274%" title="仿真往返 · 99.49–99.64 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.1175%;--length:0.0330%" title="仿真往返 · 99.65–99.83 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.1507%;--length:0.0281%" title="仿真往返 · 99.83–99.98 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.1790%;--length:0.0281%" title="仿真往返 · 99.98–100.14 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.2073%;--length:0.0285%" title="仿真往返 · 100.14–100.30 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.9308%;--length:0.0290%" title="仿真往返 · 104.12–104.28 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.9600%;--length:0.0270%" title="仿真往返 · 104.28–104.43 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:18.9873%;--length:0.0256%" title="仿真往返 · 104.43–104.57 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:19.0133%;--length:0.0255%" title="仿真往返 · 104.57–104.71 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:19.0390%;--length:0.0255%" title="仿真往返 · 104.71–104.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:19.0649%;--length:0.0251%" title="仿真往返 · 104.86–105.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.2186%;--length:0.0426%" title="仿真往返 · 138.70–138.94 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.2615%;--length:0.0506%" title="仿真往返 · 138.94–139.22 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.3124%;--length:0.0799%" title="仿真往返 · 139.22–139.66 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.3926%;--length:0.0248%" title="仿真往返 · 139.66–139.80 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.4177%;--length:0.0247%" title="仿真往返 · 139.80–139.93 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.4427%;--length:0.0248%" title="仿真往返 · 139.93–140.07 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.4678%;--length:0.0247%" title="仿真往返 · 140.07–140.21 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.4928%;--length:0.0246%" title="仿真往返 · 140.21–140.35 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.5177%;--length:0.0246%" title="仿真往返 · 140.35–140.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.5426%;--length:0.0251%" title="仿真往返 · 140.48–140.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.5680%;--length:0.0256%" title="仿真往返 · 140.62–140.76 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.5939%;--length:0.0252%" title="仿真往返 · 140.77–140.91 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.6193%;--length:0.0254%" title="仿真往返 · 140.91–141.05 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.6449%;--length:0.0253%" title="仿真往返 · 141.05–141.19 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:25.6704%;--length:0.0256%" title="仿真往返 · 141.19–141.33 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.4585%;--length:0.0277%" title="仿真往返 · 145.52–145.67 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.4864%;--length:0.0331%" title="仿真往返 · 145.68–145.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.5197%;--length:0.0282%" title="仿真往返 · 145.86–146.01 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.5480%;--length:0.0279%" title="仿真往返 · 146.01–146.17 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.5761%;--length:0.0280%" title="仿真往返 · 146.17–146.32 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.6043%;--length:0.0285%" title="仿真往返 · 146.32–146.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.6329%;--length:0.0280%" title="仿真往返 · 146.48–146.64 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.6611%;--length:0.0267%" title="仿真往返 · 146.64–146.78 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.6880%;--length:0.0273%" title="仿真往返 · 146.78–146.93 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.7155%;--length:0.0275%" title="仿真往返 · 146.94–147.09 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:26.7432%;--length:0.0575%" title="仿真往返 · 147.09–147.40 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:27.6956%;--length:0.0281%" title="仿真往返 · 152.33–152.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:27.7238%;--length:0.0289%" title="仿真往返 · 152.48–152.64 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:27.7530%;--length:0.0289%" title="仿真往返 · 152.64–152.80 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:27.7821%;--length:0.0290%" title="仿真往返 · 152.80–152.96 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:27.8114%;--length:0.0268%" title="仿真往返 · 152.96–153.11 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.4147%;--length:0.0263%" title="仿真往返 · 178.28–178.43 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.4412%;--length:0.0257%" title="仿真往返 · 178.43–178.57 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.4672%;--length:0.0254%" title="仿真往返 · 178.57–178.71 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.4930%;--length:0.0248%" title="仿真往返 · 178.71–178.85 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.5181%;--length:0.0250%" title="仿真往返 · 178.85–178.99 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.5434%;--length:0.0250%" title="仿真往返 · 178.99–179.13 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.5687%;--length:0.0252%" title="仿真往返 · 179.13–179.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.5942%;--length:0.0252%" title="仿真往返 · 179.27–179.41 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.6197%;--length:0.0389%" title="仿真往返 · 179.41–179.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.6589%;--length:0.0283%" title="仿真往返 · 179.62–179.78 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.6875%;--length:0.0423%" title="仿真往返 · 179.78–180.01 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.7300%;--length:0.0468%" title="仿真往返 · 180.02–180.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.7771%;--length:0.0534%" title="仿真往返 · 180.27–180.57 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.8308%;--length:0.0289%" title="仿真往返 · 180.57–180.73 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.8599%;--length:0.0282%" title="仿真往返 · 180.73–180.88 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.8884%;--length:0.0251%" title="仿真往返 · 180.89–181.02 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.9138%;--length:0.0253%" title="仿真往返 · 181.03–181.17 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.9394%;--length:0.0249%" title="仿真往返 · 181.17–181.30 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.9646%;--length:0.0256%" title="仿真往返 · 181.31–181.45 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:32.9906%;--length:0.0247%" title="仿真往返 · 181.45–181.58 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.0156%;--length:0.0249%" title="仿真往返 · 181.59–181.72 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.0408%;--length:0.0252%" title="仿真往返 · 181.72–181.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.0662%;--length:0.0276%" title="仿真往返 · 181.86–182.02 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.0942%;--length:0.0248%" title="仿真往返 · 182.02–182.15 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.1237%;--length:0.0248%" title="仿真往返 · 182.18–182.32 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.1488%;--length:0.0251%" title="仿真往返 · 182.32–182.46 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.1742%;--length:0.0247%" title="仿真往返 · 182.46–182.59 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.1992%;--length:0.0485%" title="仿真往返 · 182.60–182.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:33.2479%;--length:0.0252%" title="仿真往返 · 182.86–183.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.5027%;--length:0.0292%" title="仿真往返 · 189.77–189.93 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.5322%;--length:0.0292%" title="仿真往返 · 189.93–190.09 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.5616%;--length:0.0282%" title="仿真往返 · 190.09–190.24 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.5900%;--length:0.0273%" title="仿真往返 · 190.24–190.39 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.6174%;--length:0.0262%" title="仿真往返 · 190.40–190.54 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.6438%;--length:0.0373%" title="仿真往返 · 190.54–190.75 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.6813%;--length:0.0305%" title="仿真往返 · 190.75–190.92 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.7337%;--length:0.0270%" title="仿真往返 · 191.04–191.18 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.7610%;--length:0.0260%" title="仿真往返 · 191.19–191.33 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.7873%;--length:0.0265%" title="仿真往返 · 191.33–191.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:34.8141%;--length:0.0249%" title="仿真往返 · 191.48–191.61 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.4201%;--length:0.0385%" title="仿真往返 · 205.81–206.02 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.4589%;--length:0.0250%" title="仿真往返 · 206.02–206.16 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.4841%;--length:0.0249%" title="仿真往返 · 206.16–206.30 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.5093%;--length:0.0250%" title="仿真往返 · 206.30–206.44 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.5346%;--length:0.0252%" title="仿真往返 · 206.44–206.58 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.5601%;--length:0.0254%" title="仿真往返 · 206.58–206.72 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.5858%;--length:0.0252%" title="仿真往返 · 206.72–206.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.6112%;--length:0.0249%" title="仿真往返 · 206.86–207.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.6364%;--length:0.0247%" title="仿真往返 · 207.00–207.14 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.6614%;--length:0.0248%" title="仿真往返 · 207.14–207.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.6865%;--length:0.0249%" title="仿真往返 · 207.28–207.41 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.7116%;--length:0.0864%" title="仿真往返 · 207.41–207.89 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.7983%;--length:0.0259%" title="仿真往返 · 207.89–208.03 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.8245%;--length:0.0251%" title="仿真往返 · 208.03–208.17 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.8498%;--length:0.0246%" title="仿真往返 · 208.17–208.31 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.8747%;--length:0.0249%" title="仿真往返 · 208.31–208.45 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.8999%;--length:0.0248%" title="仿真往返 · 208.45–208.59 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.9250%;--length:0.0450%" title="仿真往返 · 208.59–208.84 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.9703%;--length:0.0252%" title="仿真往返 · 208.84–208.98 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:37.9958%;--length:0.0254%" title="仿真往返 · 208.98–209.12 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:38.0215%;--length:0.0285%" title="仿真往返 · 209.12–209.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:38.0503%;--length:0.0259%" title="仿真往返 · 209.28–209.42 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.6916%;--length:0.0408%" title="仿真往返 · 218.30–218.53 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.7328%;--length:0.0334%" title="仿真往返 · 218.53–218.71 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.7665%;--length:0.0248%" title="仿真往返 · 218.72–218.85 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.7915%;--length:0.0250%" title="仿真往返 · 218.85–218.99 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.8168%;--length:0.0249%" title="仿真往返 · 218.99–219.13 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.8420%;--length:0.0807%" title="仿真往返 · 219.13–219.57 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.9230%;--length:0.0257%" title="仿真往返 · 219.58–219.72 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.9489%;--length:0.0249%" title="仿真往返 · 219.72–219.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.9741%;--length:0.0251%" title="仿真往返 · 219.86–220.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:39.9995%;--length:0.0247%" title="仿真往返 · 220.00–220.13 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.0244%;--length:0.0250%" title="仿真往返 · 220.13–220.27 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.0497%;--length:0.0250%" title="仿真往返 · 220.27–220.41 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.0750%;--length:0.0248%" title="仿真往返 · 220.41–220.55 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.1000%;--length:0.0281%" title="仿真往返 · 220.55–220.70 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.1284%;--length:0.0246%" title="仿真往返 · 220.71–220.84 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.1532%;--length:0.0260%" title="仿真往返 · 220.84–220.99 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.1797%;--length:0.0251%" title="仿真往返 · 220.99–221.13 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.2051%;--length:0.0248%" title="仿真往返 · 221.13–221.26 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.2303%;--length:0.0247%" title="仿真往返 · 221.27–221.40 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.2553%;--length:0.0247%" title="仿真往返 · 221.40–221.54 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.2804%;--length:0.0253%" title="仿真往返 · 221.54–221.68 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.3060%;--length:0.0248%" title="仿真往返 · 221.68–221.82 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.3311%;--length:0.0248%" title="仿真往返 · 221.82–221.96 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.3563%;--length:0.0248%" title="仿真往返 · 221.96–222.10 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.3864%;--length:0.0421%" title="仿真往返 · 222.12–222.36 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.4288%;--length:0.0472%" title="仿真往返 · 222.36–222.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.4763%;--length:0.0251%" title="仿真往返 · 222.62–222.76 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.5017%;--length:0.0512%" title="仿真往返 · 222.76–223.04 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.5531%;--length:0.0258%" title="仿真往返 · 223.04–223.18 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.5792%;--length:0.0277%" title="仿真往返 · 223.19–223.34 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.6074%;--length:0.0251%" title="仿真往返 · 223.34–223.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.6327%;--length:0.0251%" title="仿真往返 · 223.48–223.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.6580%;--length:0.0249%" title="仿真往返 · 223.62–223.76 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.6831%;--length:0.0282%" title="仿真往返 · 223.76–223.91 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.7115%;--length:0.0252%" title="仿真往返 · 223.91–224.05 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.7369%;--length:0.0458%" title="仿真往返 · 224.05–224.30 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.7829%;--length:0.0503%" title="仿真往返 · 224.31–224.58 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:40.8333%;--length:0.0517%" title="仿真往返 · 224.58–224.87 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.2058%;--length:0.0278%" title="仿真往返 · 232.13–232.28 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.2339%;--length:0.0274%" title="仿真往返 · 232.29–232.44 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.2616%;--length:0.0274%" title="仿真往返 · 232.44–232.59 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.2893%;--length:0.0274%" title="仿真往返 · 232.59–232.74 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.3169%;--length:0.0272%" title="仿真往返 · 232.74–232.89 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.3444%;--length:0.0272%" title="仿真往返 · 232.89–233.04 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:42.3719%;--length:0.0219%" title="仿真往返 · 233.05–233.17 秒"></i>
+        </div>
+        <div class="timeline-label">采样 · 下一组<small>首发局中最晚完成</small></div>
+        <div class="timeline-lane">
+          <i class="timeline-guide" style="--at:18.1818%"></i><i class="timeline-guide" style="--at:36.3636%"></i><i class="timeline-guide" style="--at:54.5455%"></i><i class="timeline-guide" style="--at:72.7273%"></i><i class="timeline-guide" style="--at:90.9091%"></i>
+          <i class="timeline-event bar-start" style="--from:42.6665%;--length:13.7987%" title="开场到首帧（含正常 reset） · 234.67–310.56 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:56.4838%;--length:0.9211%" title="模型推理（含排队） · 第 1 轮 · 310.66–315.73 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:57.6088%;--length:1.5715%" title="模型推理（含排队） · 第 2 轮 · 316.85–325.49 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:59.9652%;--length:1.7960%" title="模型推理（含排队） · 第 3 轮 · 329.81–339.69 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:62.5130%;--length:1.6166%" title="模型推理（含排队） · 第 4 轮 · 343.82–352.71 秒"></i>
+          <i class="timeline-event bar-infer" style="--from:64.4360%;--length:0.8269%" title="模型推理（含排队） · 第 5 轮 · 354.40–358.95 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:57.4486%;--length:0.1520%" title="Python 工具执行 · 第 1 轮 · 315.97–316.80 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:59.2143%;--length:0.7379%" title="Python 工具执行 · 第 2 轮 · 325.68–329.74 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:61.7970%;--length:0.7040%" title="Python 工具执行 · 第 3 轮 · 339.88–343.76 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:64.1556%;--length:0.2706%" title="Python 工具执行 · 第 4 轮 · 352.86–354.34 秒"></i>
+          <i class="timeline-event bar-tool" style="--from:65.3184%;--length:0.1214%" title="Python 工具执行 · 第 5 轮 · 359.25–359.92 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.2385%;--length:0.0291%" title="仿真往返 · 325.81–325.97 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.2679%;--length:0.0260%" title="仿真往返 · 325.97–326.12 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.2942%;--length:0.0263%" title="仿真往返 · 326.12–326.26 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.3207%;--length:0.0287%" title="仿真往返 · 326.26–326.42 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.3497%;--length:0.0280%" title="仿真往返 · 326.42–326.58 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.3780%;--length:0.0268%" title="仿真往返 · 326.58–326.73 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.4051%;--length:0.0282%" title="仿真往返 · 326.73–326.88 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.4337%;--length:0.0278%" title="仿真往返 · 326.89–327.04 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.4618%;--length:0.0269%" title="仿真往返 · 327.04–327.19 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.4890%;--length:0.0274%" title="仿真往返 · 327.19–327.34 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.5167%;--length:0.0254%" title="仿真往返 · 327.34–327.48 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.5424%;--length:0.0254%" title="仿真往返 · 327.48–327.62 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.5680%;--length:0.0256%" title="仿真往返 · 327.62–327.77 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.5940%;--length:0.0257%" title="仿真往返 · 327.77–327.91 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.6199%;--length:0.0253%" title="仿真往返 · 327.91–328.05 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.6456%;--length:0.0251%" title="仿真往返 · 328.05–328.19 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.6710%;--length:0.0444%" title="仿真往返 · 328.19–328.43 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.7156%;--length:0.0296%" title="仿真往返 · 328.44–328.60 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.7455%;--length:0.0281%" title="仿真往返 · 328.60–328.76 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:59.7740%;--length:0.0445%" title="仿真往返 · 328.76–329.00 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.8336%;--length:0.0291%" title="仿真往返 · 340.08–340.24 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.8630%;--length:0.0276%" title="仿真往返 · 340.25–340.40 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.8909%;--length:0.0269%" title="仿真往返 · 340.40–340.55 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.9181%;--length:0.0326%" title="仿真往返 · 340.55–340.73 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.9510%;--length:0.0280%" title="仿真往返 · 340.73–340.88 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:61.9792%;--length:0.0730%" title="仿真往返 · 340.89–341.29 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.0528%;--length:0.0440%" title="仿真往返 · 341.29–341.53 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.0969%;--length:0.0317%" title="仿真往返 · 341.53–341.71 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.1286%;--length:0.0291%" title="仿真往返 · 341.71–341.87 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.1578%;--length:0.0271%" title="仿真往返 · 341.87–342.02 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.1852%;--length:0.0301%" title="仿真往返 · 342.02–342.18 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.2154%;--length:0.0493%" title="仿真往返 · 342.18–342.46 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.2668%;--length:0.0431%" title="仿真往返 · 342.47–342.70 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.3100%;--length:0.0286%" title="仿真往返 · 342.71–342.86 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.3389%;--length:0.0367%" title="仿真往返 · 342.86–343.07 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.3758%;--length:0.0320%" title="仿真往返 · 343.07–343.24 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.4081%;--length:0.0515%" title="仿真往返 · 343.24–343.53 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:62.4599%;--length:0.0370%" title="仿真往返 · 343.53–343.73 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:64.1777%;--length:0.0513%" title="仿真往返 · 352.98–353.26 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:64.2291%;--length:0.0548%" title="仿真往返 · 353.26–353.56 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:64.2842%;--length:0.0762%" title="仿真往返 · 353.56–353.98 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:64.3607%;--length:0.0284%" title="仿真往返 · 353.98–354.14 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:64.3894%;--length:0.0302%" title="仿真往返 · 354.14–354.31 秒"></i>
+          <i class="timeline-event bar-sim" style="--from:65.3900%;--length:0.0491%" title="仿真往返 · 359.65–359.92 秒"></i>
+        </div>
+      </div>
+      <div class="profile-key"><span class="bar-start">开场到首帧</span><span class="bar-infer">模型推理（含排队）</span><span class="bar-tool">Python 工具执行</span><span class="bar-sim">仿真往返（细条）</span><span class="bar-sync">权重同步</span><span class="bar-train timeline-actor-key">Actor 更新</span></div>
+      <p class="timeline-detail"><b>首组这局 233 秒</b>，开场 74 秒，18 轮推理共 119 秒，工具执行 36 秒（含仿真往返 29 秒）。</p>
+      <figcaption>从首个有效组提交计时。下一组画的是首发局中正常完成最晚的一局，与 Actor 更新重叠约 <b>125 秒</b>。图中省略故障补跑。</figcaption>
+    </figure>
+    <div class="optimization">
+      <h3>优化机会</h3>
+      <div class="two">
+        <div class="node sim">
+          <strong>仿真侧 · App 常驻与单卡并行</strong>
+          <p>让 Isaac App 常驻，局间 reset。分别测<b>每卡多个 App</b>和<b>每个 App 多个环境</b>，再测两者组合。</p>
+          <small>保持每组 8 局，增加并行组数，比较有效组／小时。</small>
+        </div>
+        <div class="node train">
+          <strong>训练侧仍受显存约束</strong>
+          <p>4+4 异步用 CPU AdamW。首步更新的 296 秒内，训推两侧 H20 单卡显存最高 <b>85.9 GiB</b>。</p>
+          <small>CPU 保存 AdamW 状态并更新权重，GPU 执行前向和反向。</small>
+          <small>4 卡重放中，最慢 rank 在显存分配和映射期间约 <b>23 秒</b>无 GPU 活动。原 8 卡同步配置在第 2 步反向报 CUDA OOM。</small>
+        </div>
+      </div>
+    </div>
+    <p class="profile-note"><a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#profiling-results">逐事件 trace</a> · <a href="https://github.com/billamiable/Fast-RUA/blob/435f524/docs/performance/online-rl-libero-robodojo.html#actor-update-results">Actor 重放</a> · 显存每 5 秒采样。L20 仿真全程单卡最高 <b>8.2 GiB</b>。</p>
+  </div>
+  <details><summary>候选讲稿</summary><p>下一组和 Actor 更新几乎同时开始。图中画首发 8 局中最晚正常完成的一局，包含约 76 秒的正常开场，跳过一次 Isaac Sim 崩溃后的补跑。整批短跑仍按实测统计。我们的 RoboDojo 是另外接入的跨节点短跑，每步只用一个有效组，仿真每卡单环境并在局间重启。官方 Fast-RUA 的 LIBERO 配方每步用 128 个有效组，短跑的首步耗时和显存只代表本次负载。先固定模型与训练 batch，测 App 常驻能省多少开场。再按每卡 App 数和每个 App 的环境数做对照，例如 1×1、2×1、1×2、2×2。App 内的多个环境可以批量步进和渲染，接入层需要按环境管理动作和 reset。扩并发时保持每组 8 局，观察有效组／小时、相机与工具的尾延迟，以及推理侧是否能接住。最后再增大每步入训的组数，复测训练峰值显存和稳态吞吐。</p><p><a href="https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab/isaaclab.envs.html#manager-based-rl-environment">Isaac Lab 向量化环境</a></p><p>CPU AdamW 把优化器状态和权重更新放在 CPU 上以节省显存，前向和反向仍在 GPU 上。</p><p>图里的异步首步跑通了。另做四卡重放时，最慢 rank 在显存分配和映射等调用期间约有 23 秒 GPU 无活动。八卡同步原配置曾在第二步反向报 OOM，后来改成只在 GPU AdamW 执行时加载优化器状态。同一批样本的重放里，八卡反向快了近 38 秒，但整步更新约为 202 秒，四卡约为 196 秒。</p><p>两步异步基线的整卡峰值，训练侧为 86.8 GiB（含共卡的 SAM3），推理侧为 71.4 GiB，L20 仿真侧为 8.5 GiB。</p></details>
+</section>
+<section class="slide" id="p9" aria-labelledby="title9">
+  <div class="slide-frame">
+    <p class="kicker">09 / 09 · 总结</p>
+    <h2 id="title9">两种策略范式与加速机会</h2>
+    <div class="two policy-summary">
+      <div class="node infer">
+        <strong>Fast-RUA · Code as Policy</strong>
+        <p>模型输出代码，调用 <code>find</code>、<code>measure</code> 等工具。运动调用才推进仿真，还要考虑工具执行和多轮模型往返。</p>
+      </div>
+      <div class="node infer">
+        <strong>PEAR · 直接输出位姿</strong>
+        <p>模型思考后输出 JSON 位姿，解析后交给控制器。当前短跑主要等长生成，最慢一局会拖住整个有效组。</p>
+      </div>
+    </div>
+    <div class="opportunities">
+      <h3 id="opportunities9">可验证的加速机会</h3>
+      <table class="comparison-table" aria-labelledby="opportunities9">
+        <thead><tr><th scope="col">环节</th><th scope="col">优化方向</th><th scope="col">怎么验证</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">仿真</th><td>场景常驻、异步 reset</td><td>保留局内状态，局结束就单独 reset。GRPO 仍等组内 8 局齐。空闲槽位可接下一候选组。</td></tr>
+          <tr><th scope="row">采样调度</th><td>Two-stage 流水</td><td>把环境分为 A/B 两批，在同一组仿真卡上交替步进，与模型卡上的推理错峰重叠。这也可以用在异步训推的采样侧。</td></tr>
+          <tr><th scope="row">模型推理</th><td>减少生成、加快 prefill / decode</td><td>PEAR 测缩短 thinking 或加速解码，同时核对成功率。多轮推理测 vLLM 批处理和请求排队，并跟踪前缀缓存命中率与 prefill 耗时。</td></tr>
+          <tr><th scope="row">资源配比</th><td>调整推理 / 训练 / 仿真 GPU</td><td>Fast-RUA 以 4+4 异步作基线。PEAR 扩规模时优先测增加推理资源能否缩短等组长尾。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="next">固定任务、起点和成功率口径，扩到多组并行后看<b>有效组／小时</b>，并观察末局长尾和补采等待。</p>
+  </div>
+  <details><summary>候选讲稿</summary>
+    <p>Fast-RUA 把部分三维感知交给工具，模型用代码组织工具和动作。PEAR 把更多推理留在模型里，最后输出环境可执行的位姿。两条路径都有仿真、推理和更新，但时间花在哪里不同，所以优化的优先级也不同。</p>
+    <p>VeRL-VLA 的逐环境 reset 和 two-stage 可以先在采样侧验证。异步 reset 让已结束的局释放槽位，但 GRPO 仍要等同组的八局。提高并行组数后，空槽位才有下一组的活可做。Two-stage 则把上一批的模型推理与另一批的仿真步进重叠，可以叠加在同步或异步训推上。</p>
+    <p>PEAR 当前优先看每局生成量和最长一局的耗时。增加推理副本可能提高并发，也要看有没有缩短末局。Fast-RUA 可以先量清楚工具往返和模型排队，再调 vLLM 的并发。前缀缓存主要省重复历史的 prefill，thinking 预算和解码加速直接作用在生成段。最后用任务成功率和有效组吞吐判断有没有真正提速。</p>
+  </details>
+</section>
+</main>
+<script>
+(() => {
+  const slides = [...document.querySelectorAll(".slide")];
+  const links = [...document.querySelectorAll("nav a")];
+  const mode = document.querySelector("#mode");
+  let paged = false;
+  let current = 0;
+  document.documentElement.classList.add("enhanced");
+  function show(index, scroll = true) {
+    current = Math.max(0, Math.min(index, slides.length - 1));
+    slides.forEach((slide, i) => { slide.hidden = paged && current !== i; });
+    links.forEach((link, i) => {
+      if (current === i) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
+    if (scroll) {
+      if (location.hash !== "#" + slides[current].id) history.replaceState(null, "", "#" + slides[current].id);
+      slides[current].scrollIntoView({block: "start"});
+    }
+  }
+  links.forEach((link, i) => link.addEventListener("click", e => { e.preventDefault(); show(i); }));
+  mode.addEventListener("click", () => {
+    if (!paged) {
+      const firstVisible = slides.findIndex(s => s.getBoundingClientRect().bottom > 120);
+      if (firstVisible >= 0) current = firstVisible;
+    }
+    paged = !paged;
+    document.body.classList.toggle("paged", paged);
+    mode.setAttribute("aria-pressed", String(paged));
+    mode.textContent = paged ? "文稿模式" : "演示模式";
+    show(current);
+  });
+  window.addEventListener("keydown", e => {
+    if (!paged || e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (["ArrowLeft","ArrowRight","PageUp","PageDown","Home","End"].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === "Home") show(0);
+      else if (e.key === "End") show(slides.length - 1);
+      else show(current + (["ArrowRight","PageDown"].includes(e.key) ? 1 : -1));
+    }
+  });
+  document.querySelector("#print").addEventListener("click", () => window.print());
+  show(Math.max(0, slides.findIndex(s => "#" + s.id === location.hash)), false);
+})();
+</script>
+</html>
